@@ -76,5 +76,8 @@ export {
   type ContactStatus,
   type Report,
   type ReportStatus,
+  type FindingConfirmedEvent,
+  type WebhookTestEvent,
+  type WebhookEvent,
 } from "./client";
 export type { components, paths } from "./generated/types";
