@@ -6,6 +6,7 @@ import {
   type ContinuousFeatureId,
   type ContinuousTesting,
   type LaunchScanRequest,
+  type ReportStatus,
   type ResolutionReason,
   type ResolutionStatus,
   type SetContinuousTestingRequest,
@@ -1053,6 +1054,94 @@ questions
       })
     );
   });
+
+// --- reports --------------------------------------------------------------
+
+const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
+
+function severityArg(value: string): Severity {
+  const level = value.toUpperCase() as Severity;
+  if (!SEVERITIES.includes(level)) {
+    throw new InvalidArgumentError(`Expected one of ${SEVERITIES.join(", ")}.`);
+  }
+  return level;
+}
+
+const reports = program
+  .command("reports")
+  .description("File, list, and investigate vulnerability reports from outside the team");
+reports
+  .command("submit <repoId>")
+  .description(
+    "File a vulnerability report against a repository (reports:write scope). Filing is free. Reading it into claims is charged to the project"
+  )
+  .requiredOption("--title <text>", "one line naming the flaw")
+  .option("--body <text>", "what the flaw is, how to reach it, and what it costs")
+  .option("--file <file|->", "read the body from a file, or - for stdin")
+  .option(
+    "--severity <level>",
+    "the reporter's claimed severity, CRITICAL|HIGH|MEDIUM|LOW|INFO. A higher claim is read more closely and costs more",
+    severityArg
+  )
+  .option("--reporter-name <name>", "who found it, for attribution")
+  .option("--reporter-email <email>", "the reporter's email address")
+  .option("--reporter-github <login>", "the reporter's GitHub login")
+  .action(
+    (
+      repoId: string,
+      opts: {
+        title: string;
+        body?: string;
+        file?: string;
+        severity?: Severity;
+        reporterName?: string;
+        reporterEmail?: string;
+        reporterGithub?: string;
+      }
+    ) => {
+      if ((opts.body === undefined) === (opts.file === undefined)) {
+        fail("Pass the report's body with either --body or --file (- for stdin).");
+      }
+      const body = opts.body ?? readContentArg(opts.file as string);
+      const reporter = {
+        ...(opts.reporterName === undefined ? {} : { name: opts.reporterName }),
+        ...(opts.reporterEmail === undefined ? {} : { email: opts.reporterEmail }),
+        ...(opts.reporterGithub === undefined ? {} : { githubLogin: opts.reporterGithub }),
+      };
+      return run((c) =>
+        c.submitReport(repoId, {
+          title: opts.title,
+          body,
+          ...(opts.severity === undefined ? {} : { claimedSeverity: opts.severity }),
+          ...(Object.keys(reporter).length > 0 ? { reporter } : {}),
+        })
+      );
+    }
+  );
+reports
+  .command("list")
+  .description("List the reports the project has received, newest first")
+  .option(
+    "--status <status>",
+    "only reports in this status: NEW, TRIAGING, NEEDS_INFO, ACCEPTED, DUPLICATE or REJECTED"
+  )
+  .option("--page <n>", "page number", toInt)
+  .option("--limit <n>", "page size (max 100)", toInt)
+  .action((opts: { status?: string; page?: number; limit?: number }) =>
+    run((c) =>
+      c.listReports({
+        page: opts.page,
+        limit: opts.limit,
+        status: opts.status?.toUpperCase() as ReportStatus | undefined,
+      })
+    )
+  );
+reports
+  .command("investigate <publicId>")
+  .description(
+    "Check a report's claims against the code (scans:launch scope). Spends credits. Prints the scan doing the work; follow it with `zkao scans wait`"
+  )
+  .action((publicId: string) => run((c) => c.investigateReport(publicId)));
 
 // --- billing --------------------------------------------------------------
 
