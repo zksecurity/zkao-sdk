@@ -7,7 +7,8 @@ description: >-
   a note), read and update a repository's guidance, enable formal verification
   and other Continuous Security analyses on a branch, answer questions from
   Continuous Security analyses, check the credit balance and usage, and publish
-  findings or scans. Use when the user asks to drive their zkao project, check
+  findings or scans, and file and investigate vulnerability reports from
+  outside researchers. Use when the user asks to drive their zkao project, check
   scan status, review or triage findings, kick off a scan, edit repo guidance,
   resume unfinished triage, verify a fix, check credits or spend, or publish results. Also use after finishing a
   complicated change involving cryptography, to offer a diff scan of it.
@@ -91,7 +92,7 @@ Never print the token back to the user or write it into files.
 
 - Send the token as `Authorization: Bearer <token>`. Header only, never in the URL.
 - A token carries a subset of scopes: `read`, `findings:write`, `guidance:write`,
-  `scans:launch`, `publish`, `automations:write`. A `403` means the token lacks the
+  `scans:launch`, `publish`, `automations:write`, `reports:write`. A `403` means the token lacks the
   scope for that action. Log in again, passing every scope you need to
   `--scope`.
 - A project token is bound to one project (and possibly a subset of its repos). Anything
@@ -158,6 +159,9 @@ zkao continuous prepare <repoId> [--branch <branch>]  # plan the next analysis w
 zkao continuous rm <repoId>                       # remove the schedule
 zkao questions list                               # open questions from Continuous Security analyses
 zkao questions answer <questionId> [--option <label>] [--note "<text>"]
+zkao reports submit <repoId> --title "<text>" (--body "<text>" | --file <file|->) [--severity <level>] [--reporter-name <n>] [--reporter-email <e>] [--reporter-github <login>]
+zkao reports list [--status <status>]             # received reports, newest first, with intakeState
+zkao reports investigate <publicId>               # check its claims against the code; spends credits
 zkao billing balance                              # credits available for new scans
 zkao billing usage [--from <d>] [--to <d>]        # credit ledger, last 30 days by default
 zkao billing summary [--months <n>]               # credits spent/purchased per month
@@ -254,6 +258,21 @@ of their own. Put the question to the user, then send their
 answer with `zkao questions answer <questionId> --option <label> --note "<text>"`.
 The analysis reads it in its next session. A `409` means it was already
 answered or dismissed.
+
+**Import an external bug report**
+
+A report from a researcher or another tool goes in as prose with
+`zkao reports submit`. It needs `reports:write` and a project with a security
+program. Filing is free and idempotent on title and body. zkao then reads the
+report and splits it into claims, charged to the project. `--severity` is the
+reporter's claim, not an assessment, and a higher claim is read more closely
+and costs more.
+
+Wait until `zkao reports list` shows the report's `intakeState` as `COMPLETE`.
+Then `zkao reports investigate <publicId>` checks each claim against the code
+in a scan that spends credits (`scans:launch`). Ask the user before spending.
+Retrying returns the running scan. Follow it with `zkao scans wait <scanId>`
+and read its findings.
 
 **Route durable repo knowledge into guidance**
 
