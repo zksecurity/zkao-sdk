@@ -72,6 +72,7 @@ export default defineConfig({
             "guides/diff-scans",
             "guides/findings",
             "guides/guidance",
+            "guides/reports",
             "guides/credits",
             "guides/publishing",
             "guides/github-action",

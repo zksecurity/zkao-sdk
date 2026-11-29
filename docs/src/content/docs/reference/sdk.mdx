@@ -267,12 +267,14 @@ See [Regression tests](/guides/findings/#regression-tests) for permissions and v
 
 ### Incoming reports
 
-Vulnerability reports researchers filed through GitHub's private vulnerability
-reporting. `intakeState` says whether a report has been read and split into
-claims yet; an investigation waits for `COMPLETE`.
+Vulnerability reports from outside the team, filed through GitHub's private
+vulnerability reporting or with `submitReport`. `intakeState` says whether a
+report has been read and split into claims yet; an investigation waits for
+`COMPLETE`. See [Vulnerability reports](/guides/reports/).
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
+| `submitReport(repositoryId, report)` | `SubmitReportResult` | File a report against a repository. Free; reading it into claims is charged to the project. Needs `reports:write`. [API](/api/operations/submitreport/) |
 | `listReports(opts?)` | `Paginated<Report>` | Reports, newest first. `opts` takes `status`, `page`, and `limit`. [API](/api/operations/listreports/) |
 | `investigateReport(publicId)` | `InvestigateReportResult` | Check a report's claims against the code. Needs `scans:launch`. [API](/api/operations/investigatereport/) |
 

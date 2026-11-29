@@ -517,6 +517,47 @@ A question that was already answered or dismissed fails with `409`.
 
 Pass at least one of them.
 
+## Reports
+
+A report is a vulnerability report from outside the team, such as a researcher's write-up or another tool's output.
+The project needs a security program. See [Reports](/guides/reports/).
+
+### `zkao reports submit <repoId>`
+
+File a report against a repository and print its `publicId`. Needs the `reports:write` scope.
+Filing is free. zkao then reads the report and splits it into claims, which is charged to the project.
+The same title and body against the same repository return the original report instead of a second copy.
+
+| Option | Meaning |
+| --- | --- |
+| `--title <text>` | One line naming the flaw. Required. |
+| `--body <text>` | What the flaw is, how to reach it, and what it costs. |
+| `--file <file\|->` | Read the body from a file, or from stdin with `-`. |
+| `--severity <level>` | The reporter's claimed severity: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, or `INFO`. A higher claim is read more closely and costs more. |
+| `--reporter-name <name>` | Who found it, for attribution. |
+| `--reporter-email <email>` | The reporter's email address. |
+| `--reporter-github <login>` | The reporter's GitHub login. |
+
+Pass the body with exactly one of `--body` and `--file`.
+
+### `zkao reports list`
+
+List the reports the project has received, newest first. Needs the `read` scope.
+`intakeState` is `COMPLETE` once the report has been split into claims.
+
+| Option | Meaning |
+| --- | --- |
+| `--status <status>` | Only reports in this status: `NEW`, `TRIAGING`, `NEEDS_INFO`, `ACCEPTED`, `DUPLICATE`, or `REJECTED`. |
+| `--page <n>` | Page number. |
+| `--limit <n>` | Page size, up to 100. |
+
+### `zkao reports investigate <publicId>`
+
+Check a report's claims against the code and print the `scanId` doing the work. Needs the `scans:launch` scope and spends credits.
+It fails with `409` while the report is still being read, and for a report marked `DUPLICATE` or `REJECTED`.
+A report already under investigation returns its scan with `claimsQueued: null` and spends nothing more.
+Follow the scan with `zkao scans wait`.
+
 ## Billing
 
 The balance belongs to the project's organization and is shared by all its projects.

@@ -87,6 +87,8 @@ zkao continuous off <repoId>                     # pause it
 zkao continuous prepare <repoId>                 # plan the next analysis without running it; spends no credits
 zkao questions list                              # open questions from Continuous Security analyses
 zkao questions answer <questionId> --option <label>  # answer one (guidance:write scope)
+zkao reports submit <repoId> --title <text> --file report.md  # file an outside bug report (reports:write scope)
+zkao reports investigate <publicId>              # check its claims against the code; spends credits
 zkao billing balance                             # credits available for new scans
 zkao billing usage                               # credit ledger, last 30 days
 zkao billing summary                             # credits spent/purchased per month
