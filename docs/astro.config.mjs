@@ -75,6 +75,7 @@ export default defineConfig({
             "guides/reports",
             "guides/credits",
             "guides/publishing",
+            "guides/webhooks",
             "guides/github-action",
             "guides/agents",
           ],
