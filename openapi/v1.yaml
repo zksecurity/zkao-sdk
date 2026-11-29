@@ -1911,6 +1911,45 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+webhooks:
+  finding.confirmed:
+    post:
+      summary: A finding in the project was confirmed
+      description: |
+        Sent once per webhook for each finding that becomes CONFIRMED, a few
+        minutes after the verdict settles, whether zkao or a member confirmed
+        it. Project admins register endpoints on the project's Integrations
+        page.
+
+        Every request carries `zkao-signature: t=<unix seconds>,v1=<hex>`,
+        where v1 is the HMAC-SHA256 of `<t>.<raw body>` under the webhook's
+        signing secret, plus `zkao-event-id` and `zkao-event-type`. Reject a
+        request whose signature does not match or whose `t` is more than five
+        minutes old. Answer with any 2xx status within 10 seconds. Other
+        answers are retried with backoff for about a day, with the same event
+        id, so deduplicate on it. Redirects are not followed.
+      operationId: findingConfirmedWebhook
+      tags: [Findings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FindingConfirmedEvent" }
+      responses:
+        "200": { description: Any 2xx status acknowledges the event. }
+  webhook.test:
+    post:
+      summary: A test event a project admin sent from the Integrations page
+      operationId: webhookTestEvent
+      tags: [Findings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookTestEvent" }
+      responses:
+        "200": { description: Any 2xx status acknowledges the event. }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2195,6 +2234,11 @@ components:
       required: [id, status, repositoryId, createdAt]
       properties:
         id: { type: string }
+        webUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: Canonical absolute URL of the scan in the signed-in web app. Use this rather than constructing a URL from API paths.
         status: { $ref: "#/components/schemas/ScanStatus" }
         failureCode:
           type: [string, "null"]
@@ -2450,6 +2494,61 @@ components:
         triageOverriddenByName:
           type: [string, "null"]
           description: Name, or email when there is no name, of the member who overrode triage.
+
+    FindingConfirmedEvent:
+      type: object
+      required: [id, type, createdAt, data]
+      properties:
+        id: { type: string, description: Event id. Retries reuse it. }
+        type: { type: string, const: finding.confirmed }
+        createdAt: { type: string, format: date-time }
+        data:
+          type: object
+          required: [projectId, finding]
+          properties:
+            projectId: { type: string }
+            finding:
+              type: object
+              required: [id, displayId, title, location, severity, category, triageStatus, resolutionStatus, confirmationEvidence, confirmedAt, confirmedBy, origin, scanId, repository, webUrl]
+              properties:
+                id: { type: string, description: "Fetch the full finding with GET /projects/{projectId}/findings/{findingId}." }
+                displayId: { type: integer }
+                title: { type: string }
+                location: { type: string }
+                severity: { $ref: "#/components/schemas/Severity" }
+                category: { type: string }
+                triageStatus: { $ref: "#/components/schemas/TriageStatus" }
+                resolutionStatus: { $ref: "#/components/schemas/ResolutionStatus" }
+                confirmationEvidence: { type: [string, "null"], enum: [POC, ANALYSIS, null] }
+                confirmedAt: { type: [string, "null"], format: date-time }
+                confirmedBy:
+                  type: string
+                  enum: [zkao, member]
+                  description: member when a project member overrode or reopened the verdict.
+                origin:
+                  type: string
+                  enum: [scan, report, manual_audit]
+                  description: report for findings that came from a vulnerability report, including ones you submitted.
+                scanId: { type: string }
+                repository:
+                  type: [object, "null"]
+                  properties:
+                    owner: { type: string }
+                    name: { type: string }
+                webUrl: { type: [string, "null"], format: uri }
+
+    WebhookTestEvent:
+      type: object
+      required: [id, type, createdAt, data]
+      properties:
+        id: { type: string }
+        type: { type: string, const: webhook.test }
+        createdAt: { type: string, format: date-time }
+        data:
+          type: object
+          required: [projectId]
+          properties:
+            projectId: { type: string }
 
     FindingNote:
       type: object
@@ -2850,6 +2949,11 @@ components:
       required: [scanId, queued, creditBudget, buildsOverview]
       properties:
         scanId: { type: string }
+        webUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: Canonical absolute URL of the scan in the signed-in web app.
         queued: { type: boolean }
         creditBudget:
           type: integer

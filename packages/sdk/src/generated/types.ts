@@ -977,7 +977,56 @@ export interface paths {
         trace?: never;
     };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    "finding.confirmed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A finding in the project was confirmed
+         * @description Sent once per webhook for each finding that becomes CONFIRMED, a few
+         *     minutes after the verdict settles, whether zkao or a member confirmed
+         *     it. Project admins register endpoints on the project's Integrations
+         *     page.
+         *
+         *     Every request carries `zkao-signature: t=<unix seconds>,v1=<hex>`,
+         *     where v1 is the HMAC-SHA256 of `<t>.<raw body>` under the webhook's
+         *     signing secret, plus `zkao-event-id` and `zkao-event-type`. Reject a
+         *     request whose signature does not match or whose `t` is more than five
+         *     minutes old. Answer with any 2xx status within 10 seconds. Other
+         *     answers are retried with backoff for about a day, with the same event
+         *     id, so deduplicate on it. Redirects are not followed.
+         */
+        post: operations["findingConfirmedWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "webhook.test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A test event a project admin sent from the Integrations page */
+        post: operations["webhookTestEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         /** @description The organization a project belongs to. Credits are held and billed at this level and shared by every project in it. */
@@ -1104,6 +1153,11 @@ export interface components {
         };
         Scan: {
             id: string;
+            /**
+             * Format: uri
+             * @description Canonical absolute URL of the scan in the signed-in web app. Use this rather than constructing a URL from API paths.
+             */
+            readonly webUrl?: string;
             status: components["schemas"]["ScanStatus"];
             /**
              * @description An actionable setup failure for a failed scan. Null for other statuses and internal failures. Restore a project member's GitHub access or approve the App permissions before launching again.
@@ -1270,6 +1324,59 @@ export interface components {
             triageOverriddenAt: string | null;
             /** @description Name, or email when there is no name, of the member who overrode triage. */
             triageOverriddenByName: string | null;
+        };
+        FindingConfirmedEvent: {
+            /** @description Event id. Retries reuse it. */
+            id: string;
+            /** @constant */
+            type: "finding.confirmed";
+            /** Format: date-time */
+            createdAt: string;
+            data: {
+                projectId: string;
+                finding: {
+                    /** @description Fetch the full finding with GET /projects/{projectId}/findings/{findingId}. */
+                    id: string;
+                    displayId: number;
+                    title: string;
+                    location: string;
+                    severity: components["schemas"]["Severity"];
+                    category: string;
+                    triageStatus: components["schemas"]["TriageStatus"];
+                    resolutionStatus: components["schemas"]["ResolutionStatus"];
+                    /** @enum {string|null} */
+                    confirmationEvidence: "POC" | "ANALYSIS" | null;
+                    /** Format: date-time */
+                    confirmedAt: string | null;
+                    /**
+                     * @description member when a project member overrode or reopened the verdict.
+                     * @enum {string}
+                     */
+                    confirmedBy: "zkao" | "member";
+                    /**
+                     * @description report for findings that came from a vulnerability report, including ones you submitted.
+                     * @enum {string}
+                     */
+                    origin: "scan" | "report" | "manual_audit";
+                    scanId: string;
+                    repository: {
+                        owner?: string;
+                        name?: string;
+                    } | null;
+                    /** Format: uri */
+                    webUrl: string | null;
+                };
+            };
+        };
+        WebhookTestEvent: {
+            id: string;
+            /** @constant */
+            type: "webhook.test";
+            /** Format: date-time */
+            createdAt: string;
+            data: {
+                projectId: string;
+            };
         };
         FindingNote: {
             id: string;
@@ -1488,6 +1595,11 @@ export interface components {
         };
         LaunchScanResult: {
             scanId: string;
+            /**
+             * Format: uri
+             * @description Canonical absolute URL of the scan in the signed-in web app.
+             */
+            readonly webUrl?: string;
             queued: boolean;
             /** @description The budget the scan was launched with, in credits. */
             creditBudget: number;
@@ -3634,6 +3746,50 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    findingConfirmedWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingConfirmedEvent"];
+            };
+        };
+        responses: {
+            /** @description Any 2xx status acknowledges the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhookTestEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookTestEvent"];
+            };
+        };
+        responses: {
+            /** @description Any 2xx status acknowledges the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }
