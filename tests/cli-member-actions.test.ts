@@ -14,7 +14,8 @@ beforeAll(() => {
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
-      const body = request.method === "GET" ? null : await request.json();
+      const text = await request.text();
+      const body = text ? JSON.parse(text) : null;
       requests.push({ method: request.method, path, body });
       if (path.endsWith("/continuous-testing")) {
         return Response.json({ repositoryId: "repo", branch: "main" });
@@ -220,4 +221,35 @@ test("guidance set refuses guidance changed since the caller read it, and writes
   const malformed = await cli("guidance", "clear", "repo", "--if-content-hash", "2026-11-23");
   expect(malformed.status).toBe(1);
   expect(requests).toHaveLength(8);
+});
+
+test("reports submit sends the body and reporter, investigate follows, and bad input is refused before asking", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "zkao-cli-")), "report.md");
+  writeFileSync(file, "The verifier skips the final pairing check.");
+  const filed = await cli("reports", "submit", "repo", "--title", "Pairing check skipped", "--file", file,
+    "--severity", "high", "--reporter-name", "Ada", "--reporter-github", "ada");
+  expect(filed.status).toBe(0);
+  expect((await cli("reports", "investigate", "R-1")).status).toBe(0);
+  expect(requests).toEqual([
+    {
+      method: "POST",
+      path: "/api/v1/projects/project/repositories/repo/reports",
+      body: {
+        title: "Pairing check skipped",
+        body: "The verifier skips the final pairing check.",
+        claimedSeverity: "HIGH",
+        reporter: { name: "Ada", githubLogin: "ada" },
+      },
+    },
+    { method: "POST", path: "/api/v1/projects/project/reports/R-1/investigate", body: null },
+  ]);
+
+  const neither = await cli("reports", "submit", "repo", "--title", "t");
+  expect(neither.status).toBe(1);
+  expect(neither.stderr).toContain("--body or --file");
+  const both = await cli("reports", "submit", "repo", "--title", "t", "--body", "b", "--file", file);
+  expect(both.status).toBe(1);
+  const severity = await cli("reports", "submit", "repo", "--title", "t", "--body", "b", "--severity", "urgent");
+  expect(severity.status).toBe(1);
+  expect(requests).toHaveLength(2);
 });
