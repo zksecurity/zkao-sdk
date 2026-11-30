@@ -3078,8 +3078,8 @@ components:
 
     ContinuousFeatureId:
       type: string
-      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off.
-      enum: [bug-hunting, formal-verification, dependency-analysis, weak-key-analysis, security-invariants]
+      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Bug hunting also keeps the security rules diff scans check changes against; the retired `security-invariants` is still accepted on input and read as `bug-hunting`.
+      enum: [bug-hunting, formal-verification, dependency-analysis, weak-key-analysis]
 
     ContinuousTesting:
       type: object

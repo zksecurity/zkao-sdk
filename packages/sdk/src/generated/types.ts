@@ -1670,10 +1670,10 @@ export interface components {
             deleted: boolean;
         };
         /**
-         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off.
+         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Bug hunting also keeps the security rules diff scans check changes against; the retired `security-invariants` is still accepted on input and read as `bug-hunting`.
          * @enum {string}
          */
-        ContinuousFeatureId: "bug-hunting" | "formal-verification" | "dependency-analysis" | "weak-key-analysis" | "security-invariants";
+        ContinuousFeatureId: "bug-hunting" | "formal-verification" | "dependency-analysis" | "weak-key-analysis";
         ContinuousTesting: {
             repositoryId: string;
             /** @description False when Continuous Security is not offered. */
