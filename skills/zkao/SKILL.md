@@ -187,8 +187,40 @@ capabilities described nowhere here.
 1. `zkao scans list` → take the most recent `COMPLETED` scan id.
 2. `zkao scans get <scanId>` → check `triage` for unfinished work.
 3. `zkao findings details --scan <scanId>` → read every finding's full text.
-4. Triage: `zkao findings comment ...`, `zkao findings severity ...`,
+4. Check for user context as described below before deciding on wording or triage.
+5. Triage: `zkao findings comment ...`, `zkao findings severity ...`,
    `zkao findings resolution ...`.
+
+**Use the user's words when reviewing a finding**
+
+When writing or triaging a finding, identify the assumption its impact depends on.
+Look for the user's own words about that assumption in available local Claude Code,
+Codex, or other coding-agent sessions for the same repository. Use the host's
+project history or select local sessions by workspace metadata before searching
+their human messages. Search for the affected component or trust boundary.
+Check the surrounding exchange and later corrections. A direct quote can tell
+you who is trusted or which deployments matter. Check actual behavior against
+the code. If history is unavailable and the answer would change the finding,
+ask the user the specific question.
+
+Show the user the exact excerpt privately, explain how it changes the finding,
+and name the proposed destination and audience. For a finding note, mention
+that project members and later scans can read it. Wait for explicit approval
+before sharing the excerpt or its substance, including in a suggested rewrite
+sent to zkao. Use only the approved wording at the approved destination.
+Publishing or adding it to repository guidance needs its own approval.
+If the user declines or has yet to answer, continue with independent evidence.
+
+Before searching, check `~/.zkao/agents.settings.json` for
+`quoteReviews[apiOrigin][projectId][fullFindingId]`. Skip a completed quote
+review unless the user asks to revisit it. Record `"no_match"` after a completed
+search with no useful quote, `"declined"` after a refusal, or `"shared"` after
+confirming the approved note or edit reached its destination. An unanswered
+request, unavailable history, or failed write leaves the review open. If a
+write's outcome is uncertain, check the destination before retrying. These
+entries track quote review only. Keep just the outcome, never chat text or
+session locations. Create the local file owner-only if missing and merge
+updates under a local write lock, preserving other findings and settings.
 
 **Resume unfinished triage**
 
