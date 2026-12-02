@@ -3,7 +3,7 @@ title: AI agents
 description: Give a coding agent the zkao skill so it can launch scans, triage findings, and edit guidance on your behalf.
 ---
 
-import { Tabs, TabItem, Aside, Steps } from "@astrojs/starlight/components";
+import { Aside, Steps } from "@astrojs/starlight/components";
 
 The zkao skill teaches an agent to drive a project through MCP, the CLI, or HTTP.
 It covers login, scopes, scans, triage, guidance, credits, and publishing.
@@ -13,16 +13,17 @@ An agent with the skill can handle requests like "enable formal verification on 
 
 ## Install the skill
 
-<Tabs>
-<TabItem label="Claude Code">
+### Claude Code
+
 The repository is a Claude Code plugin marketplace. Add it, then install the plugin:
 
 ```text
 /plugin marketplace add zksecurity/zkao-sdk
 /plugin install zkao@zkao
 ```
-</TabItem>
-<TabItem label="Codex">
+
+### Codex
+
 Add the repository as a plugin marketplace:
 
 ```bash
@@ -31,8 +32,9 @@ codex plugin marketplace add zksecurity/zkao-sdk
 
 Install `zkao` from that marketplace in the desktop app's Plugins directory.
 The portable plugin uses the same skill as Claude Code.
-</TabItem>
-<TabItem label="Other agents">
+
+### Other agents
+
 Save the skill into your agent's skills directory:
 
 ```bash
@@ -40,8 +42,6 @@ curl -fsSL https://docs.zkao.io/skill.md -o SKILL.md
 ```
 
 Agents without a skills system can read the same URL as context.
-</TabItem>
-</Tabs>
 
 Shell-based agents can use the CLI from the [Quickstart](/quickstart/).
 
