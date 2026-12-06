@@ -16,7 +16,7 @@ export default defineConfig({
     starlight({
       title: "zkao docs",
       description:
-        "Drive zkao security audits from code: the REST API, the zkao CLI, the TypeScript SDK, the GitHub Action, and the agent skill.",
+        "Drive zkao security audits from code: the REST API, the zkao CLI, the TypeScript SDK, the GitHub Action, and the agent skills.",
       logo: {
         src: "./src/assets/logo-docs.png",
         alt: "zkao docs",
@@ -54,7 +54,7 @@ export default defineConfig({
         starlightLlmsTxt({
           projectName: "zkao",
           details:
-            `zkao audits code repositories for security bugs, with a focus on cryptography and zero-knowledge circuits. A project API token drives one project: list repositories, launch and poll scans, triage findings, edit repository guidance, read credit usage, and publish results. Each page has a Markdown version. Replace its trailing slash with \`.md\`, or request the page with Accept: text/markdown. The home page is at /index.md. The agent skill is at ${site}/skill.md and the OpenAPI spec at ${site}/openapi/v1.yaml.` +
+            `zkao audits code repositories for security bugs, with a focus on cryptography and zero-knowledge circuits. A project API token drives one project: list repositories, launch and poll scans, triage findings, edit repository guidance, read credit usage, and publish results. Each page has a Markdown version. Replace its trailing slash with \`.md\`, or request the page with Accept: text/markdown. The home page is at /index.md. Install the three agent skills at ${site}/guides/agents/. Read the scan skill at ${site}/skill.md and the OpenAPI spec at ${site}/openapi/v1.yaml.` +
             (staging
               ? " These docs describe staging (https://staging.zkao.io) and the @zksecurity/zkao-cli@next release. Set ZKAO_URL=staging.zkao.io."
               : ""),

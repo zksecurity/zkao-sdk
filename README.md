@@ -4,13 +4,13 @@ Programmatically control a [zkao](https://zkao.io) security-audit **project** wi
 a project API token: list repositories, launch and poll scans, read and triage
 findings, and publish results.
 
-This repo contains three things, all driven by one OpenAPI contract:
+The repository includes the following tools.
 
 | Package / dir        | What it is                                                        |
 | -------------------- | ----------------------------------------------------------------- |
 | `packages/sdk` (`@zksecurity/zkao-sdk`) | Typed TypeScript client, generated from the OpenAPI spec. |
 | `packages/cli` (`@zksecurity/zkao-cli`) | Command-line interface over the SDK (installs a `zkao` command). |
-| `skills/zkao`        | An agent **skill** (`SKILL.md`) so AI agents can drive the API.    |
+| `skills/` | Three agent skills for repository setup, scans, and triage. |
 | `openapi/v1.yaml`    | The OpenAPI 3.1 contract (source of truth lives in the zkao app).  |
 
 ## Get credentials
@@ -144,25 +144,34 @@ Reuse that key, budget, and branch after an uncertain response.
 Follow the returned attempt with `getRegressionTest(findingId, runId)`.
 See the [regression test guide](https://docs.zkao.io/guides/findings/#regression-tests).
 
-## Agent skill
+## Agent skills
 
-`skills/zkao/SKILL.md` teaches an AI agent how to drive the API (auth, the CLI,
-direct HTTP, and common workflows like triage and launch-and-poll).
+The zkao plugin installs three skills together.
 
-- **Claude Code (plugin):** add this repo as a marketplace and install the plugin:
-  ```
-  /plugin marketplace add zksecurity/zkao-sdk
-  /plugin install zkao@zkao
-  ```
-- **Codex (plugin):** add the marketplace:
-  ```
-  codex plugin marketplace add zksecurity/zkao-sdk
-  ```
-  Install `zkao` from that marketplace in the desktop app's Plugins directory.
-  Both plugins share the same skill and hosted MCP connection.
-- **Any agent (manual):** copy `skills/zkao/SKILL.md` into your agent's skills
-  directory, and point the agent at `https://zkao.io/openapi/v1.yaml` for the
-  full contract.
+| Skill | When to use it |
+| --- | --- |
+| [`zkao-initialize`](skills/zkao-initialize/SKILL.md) | Create a codebase skill and threat model from the repository and the maintainer’s decisions. |
+| [`zkao`](skills/zkao/SKILL.md) | Run a fast, low-budget scan of a diff or give zkao more time and credits to review selected areas. |
+| [`zkao-triage`](skills/zkao-triage/SKILL.md) | Check findings from zkao, a local review, or an outside reporter against the code and its intended behavior. |
+
+**Claude Code**
+
+```text
+/plugin marketplace add zksecurity/zkao-sdk
+/plugin install zkao@zkao
+```
+
+**Codex**
+
+```bash
+codex plugin marketplace add zksecurity/zkao-sdk
+codex plugin add zkao@zkao
+```
+
+**Other agents**
+
+From this checkout, copy the contents of `skills/` into your agent’s skills directory.
+Keep each skill in its own subdirectory. To update them, copy them again from the updated checkout.
 
 The hosted MCP endpoint is `https://zkao.io/api/mcp`.
 Connect it from an MCP client and authorize a project through OAuth.

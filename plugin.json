@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "zkao",
-  "version": "0.5.0",
-  "description": "Run security scans, review findings, and verify fixes in a zkao project.",
+  "version": "0.6.0",
+  "description": "Initialize a repository for zkao, scan code changes or selected areas, and triage vulnerability reports.",
   "author": { "name": "zkSecurity" },
   "homepage": "https://docs.zkao.io/guides/agents/",
   "repository": "https://github.com/zksecurity/zkao-sdk",

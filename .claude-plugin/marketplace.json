@@ -5,7 +5,7 @@
     {
       "name": "zkao",
       "source": "./",
-      "description": "Skill + guidance for driving a zkao project (scans, findings, triage, publishing) via its API."
+      "description": "Initialize a repository for zkao, scan code changes or selected areas, and triage vulnerability reports."
     }
   ]
 }

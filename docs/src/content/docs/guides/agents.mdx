@@ -1,17 +1,21 @@
 ---
 title: AI agents
-description: Give a coding agent the zkao skill so it can launch scans, triage findings, and edit guidance on your behalf.
+description: Install three zkao skills to document your threat model, scan changes or selected areas, and check vulnerability reports.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-The zkao skill teaches an agent to drive a project through MCP, the CLI, or HTTP.
-It covers login, scopes, scans, triage, guidance, credits, and publishing.
-Claude Code and Codex plugins share the same skill and MCP connection.
+Install the zkao plugin once to give your agent three skills.
 
-An agent with the skill can handle requests like "enable formal verification on the main branch with a monthly budget of 500 credits" or "run a diff scan of this change".
+| Skill | Try asking your agent |
+| --- | --- |
+| **Initialize zkao** (`zkao-initialize`) | “Build a codebase skill and threat model. Look for decisions I made in earlier sessions about who can access customer records.” |
+| **Run a zkao scan** (`zkao`) | “Give this diff a quick, low-budget review” or “Run a deeper scan of the billing code within my credit limit.” |
+| **Triage vulnerabilities** (`zkao-triage`) | “Check this outside report against the reported revision. Did the caller have the access it claims?” |
 
-## Install the skill
+Initialization and report triage can use repository files and relevant local conversations. The scan skill connects to a zkao project through MCP, the CLI, or HTTP. It also handles project operations such as editing guidance, checking credits, and publishing findings.
+
+## Install the skills
 
 ### Claude Code
 
@@ -24,24 +28,27 @@ The repository is a Claude Code plugin marketplace. Add it, then install the plu
 
 ### Codex
 
-Add the repository as a plugin marketplace:
+Add the marketplace and install zkao.
 
 ```bash
 codex plugin marketplace add zksecurity/zkao-sdk
+codex plugin add zkao@zkao
 ```
 
-Install `zkao` from that marketplace in the desktop app's Plugins directory.
-The portable plugin uses the same skill as Claude Code.
+You can also install `zkao` from that marketplace in the desktop app’s Plugins directory.
 
 ### Other agents
 
-Save the skill into your agent's skills directory:
+Clone the SDK and copy all three skill directories. Set `skills_dir` to the directory your agent uses for skills.
 
 ```bash
-curl -fsSL https://docs.zkao.io/skill.md -o SKILL.md
+git clone --depth 1 https://github.com/zksecurity/zkao-sdk.git
+skills_dir=.agents/skills
+mkdir -p "$skills_dir"
+cp -R zkao-sdk/skills/. "$skills_dir/"
 ```
 
-Agents without a skills system can read the same URL as context.
+You can also give an agent the Markdown file for the task directly. The scan skill has a stable [Markdown URL](/skill.md).
 
 Shell-based agents can use the CLI from the [Quickstart](/quickstart/).
 
