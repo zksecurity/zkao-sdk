@@ -1,0 +1,3 @@
+interface:
+  display_name: "Run a zkao scan"
+  short_description: "Review a change or subsystem at your chosen depth and budget"

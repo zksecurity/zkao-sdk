@@ -1,0 +1,3 @@
+interface:
+  display_name: "Initialize zkao"
+  short_description: "Build a codebase guide and threat model for your repository"

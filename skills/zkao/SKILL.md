@@ -1,20 +1,26 @@
 ---
 name: zkao
 description: >-
-  Control a zkao security-audit project programmatically: list repositories,
-  list/launch/poll scans, list and read findings, triage findings (comment,
-  change severity, change resolution status, override the triage verdict, pin
-  a note), read and update a repository's guidance, enable formal verification
-  and other Continuous Security analyses on a branch, answer questions from
-  Continuous Security analyses, check the credit balance and usage, and publish
-  findings or scans, and file and investigate vulnerability reports from
-  outside researchers. Use when the user asks to drive their zkao project, check
-  scan status, review or triage findings, kick off a scan, edit repo guidance,
-  resume unfinished triage, verify a fix, check credits or spend, or publish results. Also use after finishing a
-  complicated change involving cryptography, to offer a diff scan of it.
+  Run fast, low-cost scans or longer, more expensive reviews on zkao for a code
+  change or a scoped area of a repository. Also use for project API operations
+  such as following scans, reading and updating findings, resuming hosted
+  triage, managing guidance, Continuous Security, credits, and publishing.
+  Offer a diff scan after a complicated cryptography change.
 ---
 
-# zkao project API
+# Run a zkao scan
+
+For a quick review of a change, use a diff preset such as `builtin:Flash Diff`
+with the base and head commits. For a deeper review of the same change, look
+for `builtin:Max Diff` in `zkao presets`. For a subsystem, list the repository's
+areas and pass the selected keys with `--area` and a compatible preset.
+Choose depth and scope separately. Check the available presets and the user's
+credit limit before launch. A deeper preset can take longer and cost more.
+
+Use the companion `zkao-initialize` skill to prepare a local codebase guide
+and threat model, or `zkao-triage` to assess the claims in an existing report.
+
+## Project access
 
 Drive a zkao project through connected MCP tools when available.
 Use `zkao_identity` to check the authorized project and permissions.

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Triage vulnerabilities with zkao"
+  short_description: "Check reported vulnerabilities and cut false positives"
