@@ -23,4 +23,4 @@ Lead with a verdict for each claim and cite the decisive file, symbol, or test a
 - **False positive** when concrete evidence rules out a required premise. Name that premise and the evidence that rules it out.
 - **Needs information** when a missing fact could reverse the verdict. Ask for that fact. An absent test or a failed attempt to observe the behavior leaves the question open.
 
-Return the assessment privately by default. If the user requests a zkao update, use the scan skill for finding comments, verdict overrides, and resolution changes. Local triage itself requires no account, submission, or paid scan.
+Return the assessment privately by default. If the user requests a zkao update, use the scan skill for finding comments, verdict overrides, and resolution changes. Local triage itself requires no account, submission, or paid scan. If that update needs a login, set `ZKAO_VIA=zkao-triage` on the login command.

@@ -14,7 +14,8 @@ once per repository, then run fast High-effort `Flash Diff` checks on changes as
 you build.
 
 Use connected zkao MCP tools when available (`zkao_identity` first), otherwise
-use the `zkao` CLI (see the `zkao` skill for login and setup).
+use the `zkao` CLI (see the `zkao` skill for login and setup, and set
+`ZKAO_VIA=zkao-harden` on the login command).
 
 ## One-time repository setup
 

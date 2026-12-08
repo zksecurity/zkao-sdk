@@ -61,8 +61,10 @@ token.
   nothing is configured yet. Don't run a bare `zkao login`: it blocks for
   minutes waiting on the browser and will hit a command timeout. Instead:
   1. Run `zkao login --no-wait --no-browser`. Add `--project <id>` when you
-     know the project, so the approval page preselects it. It prints a URL and
-     a code and returns immediately.
+     know the project, so the approval page preselects it. Set `ZKAO_VIA` on
+     that command to the skill you are working from (`zkao`, `zkao-harden`, or
+     `zkao-triage`), which tells zkao which skill started the login. It prints
+     a URL and a code and returns immediately.
   2. Give the user the URL, the code, and the expiry time the command printed,
      and ask them to open it, pick the project, and approve. Name the project
      by its name and organization when you know them.

@@ -42,6 +42,9 @@ To target another environment, set `ZKAO_URL` to a host, origin, or full API URL
 (e.g. `staging.zkao.io`); the CLI and SDK derive the API base (`…/api/v1`) from
 it.
 
+`zkao login` sends `ZKAO_VIA` when it is set. The agent skills set it to their
+own name, so zkao can tell which skill started a login. It grants nothing.
+
 ## CLI
 
 Install the `@zksecurity/zkao-cli` package; it provides a `zkao` command.

@@ -281,8 +281,12 @@ export async function login(flags: LoginFlags): Promise<void> {
   // Preselects the project on the approval page. Only an explicit choice:
   // the saved active project is likely the one the user wants to move off.
   const project = flags.project ?? process.env.ZKAO_PROJECT_ID;
+  // The agent skill this login was started from, so zkao can tell which of
+  // its skills people use. A hint like the project: it grants nothing.
+  const via = process.env.ZKAO_VIA?.trim();
   const start = await postJson<StartResponse>(`${origin}/api/auth/device`, {
     label: hostname(),
+    ...(via && /^[a-z0-9-]{1,64}$/.test(via) ? { via } : {}),
     scopes:
       flags.scopes ??
       (flags.organization === undefined
