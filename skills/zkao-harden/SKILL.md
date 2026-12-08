@@ -61,7 +61,7 @@ billing, crypto, parsing, state transitions, or external input handling):
    scan to Medium effort and skips Change guards checks and targeted tests.
 4. **Wait and verify completeness.** Run `zkao scans wait <scanId>`. Read
    `triage.status` and `untriagedCount` from the scan detail before calling the
-   change clean, since unreviewed findings are withheld.
+   change clean, since untriaged findings are withheld.
 5. **Fix confirmed issues in the loop.** Read full findings with
    `zkao findings details --scan <scanId>`, fix real bugs, record dispositions
    when requested, and re-check the updated commit if authorized.
