@@ -17,8 +17,11 @@ areas and pass the selected keys with `--area` and a compatible preset.
 Choose depth and scope separately. Check the available presets and the user's
 credit limit before launch. A deeper preset can take longer and cost more.
 
-Use the companion `zkao-initialize` skill to prepare a local codebase guide
-and threat model, or `zkao-triage` to assess the claims in an existing report.
+Read `references/initialize.md` to prepare a local codebase guide and threat
+model once per repository. Use `zkao-harden` for hardened vibe coding (setting
+up Change guards in Continuous Security and running fast High-effort Flash Diff
+checks as you code), or `zkao-triage` to assess the claims in an existing
+vulnerability report.
 
 ## Project access
 
@@ -356,7 +359,11 @@ cheap and fast. After a complicated task involving cryptography, ask the user
 whether they want a diff scan of the change.
 
 1. Push the head commit to GitHub. The scan reads it from there.
-2. `zkao scans launch --repo <id> --budget <credits> --preset "builtin:Flash Diff" --base <base> --commit <head sha>`.
+2. `zkao scans launch --repo <id> --preset "builtin:Flash Diff" --base <base> --commit <head sha>`.
+   Omit `--budget` to run at High effort (recommended), which also runs Change
+   guards security rules and targeted tests when enabled on the branch. Pass
+   `--budget <credits>` only when overriding the budget explicitly; a budget
+   below High drops to Medium effort and skips Change guards.
    The base is a commit or ref. The scan diffs from its merge base with the head.
 3. `zkao scans wait <scanId>`.
 

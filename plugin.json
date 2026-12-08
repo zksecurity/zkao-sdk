@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "zkao",
-  "version": "0.6.0",
-  "description": "Initialize a repository for zkao, scan code changes or selected areas, and triage vulnerability reports.",
+  "version": "0.7.0",
+  "description": "Hardened vibe coding with Change guards and fast diff checks, full zkao scans, and vulnerability triage.",
   "author": { "name": "zkSecurity" },
   "homepage": "https://docs.zkao.io/guides/agents/",
   "repository": "https://github.com/zksecurity/zkao-sdk",

@@ -59,8 +59,8 @@ info:
     balance shared by all of its projects. The billing endpoints report the
     organization's balance as seen from one project, and usage attributed to
     that project. Projects and repositories
-    also carry a `slug`, the readable segment used in app URLs
-    (`/orgs/<org>/projects/<project>/repos/<repo>`).
+    also carry a `slug`, the readable name used in app URLs: a project's in
+    `/orgs/<org>/projects/<project>`, a repository's in `?repo=<repo>`.
 
     ## Errors
     All errors share the envelope `{ "error": { "code": "...", "message": "..." } }`.
@@ -2214,7 +2214,7 @@ components:
       required: [id, slug, owner, name, url, status, readiness]
       properties:
         id: { type: string }
-        slug: { type: string, description: "URL segment of the repository inside its project (`/orgs/<org>/projects/<project>/repos/<slug>`). Unique per project." }
+        slug: { type: string, description: "Readable name of the repository in app URLs and in `?repo=`. Unique per project." }
         owner: { type: string }
         name: { type: string }
         url: { type: string }
@@ -3078,8 +3078,8 @@ components:
 
     ContinuousFeatureId:
       type: string
-      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Bug hunting also keeps the security rules diff scans check changes against; the retired `security-invariants` is still accepted on input and read as `bug-hunting`.
-      enum: [bug-hunting, formal-verification, dependency-analysis, weak-key-analysis]
+      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`.
+      enum: [bug-hunting, change-guards, formal-verification, dependency-analysis, weak-key-analysis]
 
     ContinuousTesting:
       type: object

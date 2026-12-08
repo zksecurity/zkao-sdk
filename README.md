@@ -150,9 +150,9 @@ The zkao plugin installs three skills together.
 
 | Skill | When to use it |
 | --- | --- |
-| [`zkao-initialize`](skills/zkao-initialize/SKILL.md) | Create a codebase skill and threat model from the repository and the maintainer’s decisions. |
-| [`zkao`](skills/zkao/SKILL.md) | Run a fast, low-budget scan of a diff or give zkao more time and credits to review selected areas. |
-| [`zkao-triage`](skills/zkao-triage/SKILL.md) | Check findings from zkao, a local review, or an outside reporter against the code and its intended behavior. |
+| [`zkao-harden`](skills/zkao-harden/SKILL.md) | Hardened vibe coding: set up a threat model and Change guards once, then run fast High-effort Flash Diff checks as you build. |
+| [`zkao`](skills/zkao/SKILL.md) | Run deep or scoped scans, initialize a repository, or manage findings, guidance, Continuous Security, credits, and publishing. |
+| [`zkao-triage`](skills/zkao-triage/SKILL.md) | Check findings from zkao, a local check, or an outside reporter against the code and its intended behavior. |
 
 **Claude Code**
 

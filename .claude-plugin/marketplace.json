@@ -5,7 +5,7 @@
     {
       "name": "zkao",
       "source": "./",
-      "description": "Initialize a repository for zkao, scan code changes or selected areas, and triage vulnerability reports."
+      "description": "Hardened vibe coding with Change guards and fast diff checks, full zkao scans, and vulnerability triage."
     }
   ]
 }

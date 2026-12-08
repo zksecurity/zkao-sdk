@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: Install three zkao skills to document your threat model, scan changes or selected areas, and check vulnerability reports.
+description: Install three zkao skills for hardened vibe coding, deep or scoped scans, and vulnerability triage.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -9,11 +9,11 @@ Install the zkao plugin once to give your agent three skills.
 
 | Skill | Try asking your agent |
 | --- | --- |
-| **Initialize zkao** (`zkao-initialize`) | “Build a codebase skill and threat model. Look for decisions I made in earlier sessions about who can access customer records.” |
-| **Run a zkao scan** (`zkao`) | “Give this diff a quick, low-budget review” or “Run a deeper scan of the billing code within my credit limit.” |
-| **Triage vulnerabilities** (`zkao-triage`) | “Check this outside report against the reported revision. Did the caller have the access it claims?” |
+| **Hardened vibe coding** (`zkao-harden`) | "Set up Change guards and a threat model for this repo, then run a fast High-effort Flash Diff check on my latest changes." |
+| **Run a zkao scan** (`zkao`) | "Run a Max scan of the billing code within my credit limit" or "Initialize zkao for this repo." |
+| **Triage vulnerabilities** (`zkao-triage`) | "Check this outside report against the reported revision. Did the caller have the access it claims?" |
 
-Initialization and report triage can use repository files and relevant local conversations. The scan skill connects to a zkao project through MCP, the CLI, or HTTP. It also handles project operations such as editing guidance, checking credits, and publishing findings.
+Hardened vibe coding (`zkao-harden`) and report triage (`zkao-triage`) can use repository files and relevant local conversations. The main scan skill (`zkao`) connects to a zkao project through MCP, the CLI, or HTTP for deeper audits, repository initialization, editing guidance, checking credits, and publishing findings.
 
 ## Install the skills
 

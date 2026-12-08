@@ -1,0 +1,3 @@
+interface:
+  display_name: "Hardened vibe coding with zkao"
+  short_description: "Cut security bugs as you code with Change guards and fast High-effort diff scans"

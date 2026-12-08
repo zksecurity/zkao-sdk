@@ -1137,7 +1137,7 @@ export interface components {
         ScanStatus: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED" | "CANCELLED";
         Repository: {
             id: string;
-            /** @description URL segment of the repository inside its project (`/orgs/<org>/projects/<project>/repos/<slug>`). Unique per project. */
+            /** @description Readable name of the repository in app URLs and in `?repo=`. Unique per project. */
             slug: string;
             owner: string;
             name: string;
@@ -1670,10 +1670,10 @@ export interface components {
             deleted: boolean;
         };
         /**
-         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Bug hunting also keeps the security rules diff scans check changes against; the retired `security-invariants` is still accepted on input and read as `bug-hunting`.
+         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`.
          * @enum {string}
          */
-        ContinuousFeatureId: "bug-hunting" | "formal-verification" | "dependency-analysis" | "weak-key-analysis";
+        ContinuousFeatureId: "bug-hunting" | "change-guards" | "formal-verification" | "dependency-analysis" | "weak-key-analysis";
         ContinuousTesting: {
             repositoryId: string;
             /** @description False when Continuous Security is not offered. */
