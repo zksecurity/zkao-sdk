@@ -2015,6 +2015,7 @@ paths:
                 properties:
                   organization: { $ref: "#/components/schemas/PublicOrg" }
         "404": { $ref: "#/components/responses/PublicProfileNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /public/people/{username}:
     get:
@@ -2050,6 +2051,7 @@ paths:
                 properties:
                   person: { $ref: "#/components/schemas/PublicPerson" }
         "404": { $ref: "#/components/responses/PublicProfileNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /public/packages/{registry}/{name}:
     get:

@@ -8,7 +8,14 @@ type Schemas = components["schemas"];
 
 export type Repository = Schemas["Repository"];
 export type PublicRepo = Schemas["PublicRepo"];
+export type PublicOrg = Schemas["PublicOrg"];
+export type PublicPerson = Schemas["PublicPerson"];
+export type PublicPackage = Schemas["PublicPackage"];
 type PublicRepoRef = paths["/public/repos/{host}/{owner}/{repo}"]["get"]["parameters"]["path"];
+type PublicOrgRef = paths["/public/orgs/{slug}"]["get"]["parameters"]["path"];
+type PublicPersonRef = paths["/public/people/{username}"]["get"]["parameters"]["path"];
+type PublicPackageRef = paths["/public/packages/{registry}/{name}"]["get"]["parameters"]["path"];
+export type PublicPackageRegistry = PublicPackageRef["registry"];
 export type Scan = Schemas["Scan"];
 export type ScanDetail = Schemas["ScanDetail"];
 export type Finding = Schemas["Finding"];
@@ -256,23 +263,86 @@ function unwrap<T>(result: FetchResult<T>): T {
   );
 }
 
-export async function getPublicRepo(
-  options: PublicRepoRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
-): Promise<PublicRepo> {
-  const { host, owner, repo } = options;
-  if ([host, owner, repo].some((part) => !part || part === "." || part === ".." || part.includes("/"))) {
-    throw new Error("Expected a host, owner and repository name without slashes.");
-  }
-  const http = createClient<paths>({
+function createPublicClient(
+  options: Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+) {
+  return createClient<paths>({
     baseUrl: options.baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
     credentials: "omit",
     cache: "no-store",
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
+}
+
+function isSafePathSegment(part: string): boolean {
+  return Boolean(part) && part !== "." && part !== ".." && !part.includes("/");
+}
+
+export async function getPublicRepo(
+  options: PublicRepoRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<PublicRepo> {
+  const { host, owner, repo } = options;
+  if ([host, owner, repo].some((part) => !isSafePathSegment(part))) {
+    throw new Error("Expected a host, owner and repository name without slashes.");
+  }
+  const http = createPublicClient(options);
   const result = await http.GET("/public/repos/{host}/{owner}/{repo}", {
     params: { path: { host, owner, repo } },
   });
   return unwrap(result).repo;
+}
+
+export async function getPublicOrg(
+  options: PublicOrgRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<PublicOrg> {
+  const { slug } = options;
+  if (!isSafePathSegment(slug)) {
+    throw new Error("Expected an organization slug without slashes.");
+  }
+  const http = createPublicClient(options);
+  const result = await http.GET("/public/orgs/{slug}", {
+    params: { path: { slug } },
+  });
+  return unwrap(result).organization;
+}
+
+export async function getPublicPerson(
+  options: PublicPersonRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<PublicPerson> {
+  const { username } = options;
+  if (!isSafePathSegment(username)) {
+    throw new Error("Expected a username without slashes.");
+  }
+  const http = createPublicClient(options);
+  const result = await http.GET("/public/people/{username}", {
+    params: { path: { username } },
+  });
+  return unwrap(result).person;
+}
+
+const PUBLIC_PACKAGE_REGISTRIES = new Set<string>([
+  "npm",
+  "crates.io",
+  "go",
+  "pypi",
+]);
+
+export async function getPublicPackage(
+  options: PublicPackageRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<PublicPackage> {
+  const { registry, name } = options;
+  if (!PUBLIC_PACKAGE_REGISTRIES.has(registry)) {
+    throw new Error(`Unsupported package registry "${registry}". Expected npm, crates.io, go, or pypi.`);
+  }
+  const segments = name.split("/");
+  if (!name || segments.some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Expected a valid package name.");
+  }
+  const http = createPublicClient(options);
+  const result = await http.GET("/public/packages/{registry}/{name}", {
+    params: { path: { registry, name } },
+  });
+  return unwrap(result).package;
 }
 
 /**

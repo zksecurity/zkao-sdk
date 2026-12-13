@@ -15,6 +15,10 @@ import {
   ZkaoClient,
   ZkaoOrganizationClient,
   getPublicRepo,
+  getPublicOrg,
+  getPublicPerson,
+  getPublicPackage,
+  type PublicPackageRegistry,
   getTokenInfo,
 } from "@zksecurity/zkao-sdk";
 import {
@@ -421,9 +425,11 @@ projects
     )
   );
 
-program
+const publicCmd = program
   .command("public")
-  .description("Read public pages without a token")
+  .description("Read public pages without a token");
+
+publicCmd
   .command("repo <host/owner/repo>")
   .description("Show a repository's public page (host: github)")
   .action(async (slug: string) => {
@@ -432,6 +438,49 @@ program
       fail(`Expected github/<owner>/<repo>, got "${slug}".`);
     }
     out(await getPublicRepo({ host, owner, repo, baseUrl: globalConfig().baseUrl }));
+  });
+
+publicCmd
+  .command("org <slug>")
+  .description("Show an organization's public page")
+  .action(async (slug: string) => {
+    if (!slug || slug.includes("/")) {
+      fail(`Expected an organization slug without slashes, got "${slug}".`);
+    }
+    out(await getPublicOrg({ slug, baseUrl: globalConfig().baseUrl }));
+  });
+
+publicCmd
+  .command("person <username>")
+  .description("Show a person's public page")
+  .action(async (username: string) => {
+    const clean = username.startsWith("@") ? username.slice(1) : username;
+    if (!clean || clean.includes("/")) {
+      fail(`Expected a username without slashes, got "${username}".`);
+    }
+    out(await getPublicPerson({ username: clean, baseUrl: globalConfig().baseUrl }));
+  });
+
+const CLI_REGISTRIES = new Set<PublicPackageRegistry>([
+  "npm",
+  "crates.io",
+  "go",
+  "pypi",
+]);
+
+publicCmd
+  .command("package <registry> <name>")
+  .description("Show a package's public page (registry: npm, crates.io, go, pypi)")
+  .action(async (rawRegistry: string, name: string) => {
+    const registry = rawRegistry.toLowerCase() as PublicPackageRegistry;
+    if (!CLI_REGISTRIES.has(registry)) {
+      fail(`Expected registry npm, crates.io, go, or pypi, got "${rawRegistry}".`);
+    }
+    const segments = name.split("/");
+    if (!name || segments.some((part) => !part || part === "." || part === "..")) {
+      fail(`Expected a valid package name, got "${name}".`);
+    }
+    out(await getPublicPackage({ registry, name, baseUrl: globalConfig().baseUrl }));
   });
 
 // --- repos ----------------------------------------------------------------

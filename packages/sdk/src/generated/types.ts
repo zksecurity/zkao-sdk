@@ -4234,6 +4234,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["PublicProfileNotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     getPublicPerson: {
@@ -4260,6 +4261,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["PublicProfileNotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     getPublicPackage: {
