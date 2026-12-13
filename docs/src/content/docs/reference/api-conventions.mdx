@@ -19,7 +19,8 @@ Staging uses `https://staging.zkao.io/api/v1`. See [Environments](/environments/
 
 ## Authentication
 
-Send a project API token in the `Authorization` header:
+The `/public` endpoints for repositories, organizations, people and packages need no token or project id.
+For other endpoints, send the token in the `Authorization` header:
 
 ```
 Authorization: Bearer zkao_proj_<keyId>_<secret>
@@ -60,6 +61,7 @@ Branch on `code`. The `message` is for people and can change.
 | `422` | `diff_empty` | A diff scan has no change to audit between the base and the head. |
 | `429` | `rate_limited` | Too many requests, or the token's spend limit is reached. |
 | `500` | `internal` | Something failed on zkao's side. |
+| `503` | `lookup_pending` | zkao is fetching a public repository or package. Retry after the delay in `Retry-After`, in seconds. |
 
 zkao answers `404`, not `403`, for anything outside a token's reach.
 That way a token cannot probe which ids exist.
@@ -113,7 +115,7 @@ A label that matches more than one finding in the project returns `409 conflict`
 
 Projects, organizations, and repositories also carry a `slug`.
 Slugs form the readable app URLs, such as `/orgs/<org>/projects/<project>/repos/<repo>`.
-API paths use ids, not slugs.
+Project and organization API paths use ids, not slugs. Public pages use names or slugs.
 
 ## Credits
 

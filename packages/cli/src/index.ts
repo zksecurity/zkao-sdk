@@ -14,6 +14,7 @@ import {
   ZkaoApiError,
   ZkaoClient,
   ZkaoOrganizationClient,
+  getPublicRepo,
   getTokenInfo,
 } from "@zksecurity/zkao-sdk";
 import {
@@ -71,11 +72,13 @@ function failApi(error: ZkaoApiError): never {
         code: error.code,
         message: error.message,
         ...(error.minimumCredits === undefined ? {} : { minimumCredits: error.minimumCredits }),
+        ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }),
       },
     }));
     process.exit(1);
   }
-  fail(`Error ${error.status} (${error.code}): ${error.message}`);
+  const retry = error.retryAfterMs === undefined ? "" : ` Retry after ${Math.ceil(error.retryAfterMs / 1000)}s.`;
+  fail(`Error ${error.status} (${error.code}): ${error.message}${retry}`);
 }
 
 function globalConfig() {
@@ -417,6 +420,19 @@ projects
       })
     )
   );
+
+program
+  .command("public")
+  .description("Read public pages without a token")
+  .command("repo <host/owner/repo>")
+  .description("Show a repository's public page (host: github)")
+  .action(async (slug: string) => {
+    const [host, owner, repo, ...rest] = slug.split("/");
+    if (host !== "github" || !owner || !repo || rest.length > 0) {
+      fail(`Expected github/<owner>/<repo>, got "${slug}".`);
+    }
+    out(await getPublicRepo({ host, owner, repo, baseUrl: globalConfig().baseUrl }));
+  });
 
 // --- repos ----------------------------------------------------------------
 
@@ -1238,6 +1254,9 @@ program
   // exits the process, so this refreshes on the paths that succeed.
   .then(() => refreshUpdateCache(version))
   .catch((err) => {
+    if (err instanceof ZkaoApiError) {
+      failApi(err);
+    }
     console.error(errorMessage(err));
     process.exit(1);
   });

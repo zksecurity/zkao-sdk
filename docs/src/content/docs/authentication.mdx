@@ -5,7 +5,8 @@ description: Get a project or organization API token through browser approval or
 
 import { Steps, Aside } from "@astrojs/starlight/components";
 
-Every call to the zkao API uses an API token. There are two kinds.
+You can read [public pages](/reference/api-conventions/#authentication) without a token.
+All other calls use one of two kinds of API token.
 
 A **project token** belongs to exactly one project.
 It carries a set of scopes and can be narrowed further to some repositories, an expiry date, and a spend limit.

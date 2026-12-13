@@ -183,6 +183,19 @@ Rename a project and print it. Needs the `projects:write` scope. The project's `
 | --- | --- |
 | `--description <text>` | Also replace the description. |
 
+## Public repositories
+
+### `zkao public repo <host/owner/repo>`
+
+```bash
+zkao public repo github/zksecurity/zkao-sdk
+```
+
+Read the [public repository page](/api/operations/getpublicrepo/) as JSON without logging in or choosing a project.
+The CLI sends no token, even when you have one saved. Only `github` is supported.
+If the page is still loading (`503`) or you hit the lookup limit (`429`), wait the indicated time and run the command again.
+With `--json-errors`, the delay is `error.retryAfterMs` in milliseconds.
+
 ## Repositories
 
 ### `zkao repos`

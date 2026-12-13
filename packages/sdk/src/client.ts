@@ -7,6 +7,8 @@ export { DEFAULT_BASE_URL } from "./base-url";
 type Schemas = components["schemas"];
 
 export type Repository = Schemas["Repository"];
+export type PublicRepo = Schemas["PublicRepo"];
+type PublicRepoRef = paths["/public/repos/{host}/{owner}/{repo}"]["get"]["parameters"]["path"];
 export type Scan = Schemas["Scan"];
 export type ScanDetail = Schemas["ScanDetail"];
 export type Finding = Schemas["Finding"];
@@ -208,18 +210,23 @@ export type WaitForTriageRunOptions = Omit<WaitForScanOptions, "onPoll"> & {
 export class ZkaoApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly retryAfterMs?: number;
   /** `budget_below_minimum` only: the least the launch could reserve, in credits. */
   readonly minimumCredits?: number;
   constructor(
     status: number,
     code: string,
     message: string,
-    minimumCredits?: number
+    minimumCredits?: number,
+    retryAfterMs?: number
   ) {
     super(message);
     this.name = "ZkaoApiError";
     this.status = status;
     this.code = code;
+    if (retryAfterMs !== undefined) {
+      this.retryAfterMs = retryAfterMs;
+    }
     if (minimumCredits !== undefined) {
       this.minimumCredits = minimumCredits;
     }
@@ -244,8 +251,28 @@ function unwrap<T>(result: FetchResult<T>): T {
     result.response.status,
     envelope?.error?.code ?? "error",
     envelope?.error?.message ?? result.response.statusText,
-    typeof minimumCredits === "number" ? minimumCredits : undefined
+    typeof minimumCredits === "number" ? minimumCredits : undefined,
+    parseRetryAfterMs(result.response.headers.get("retry-after")) ?? undefined
   );
+}
+
+export async function getPublicRepo(
+  options: PublicRepoRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<PublicRepo> {
+  const { host, owner, repo } = options;
+  if ([host, owner, repo].some((part) => !part || part === "." || part === ".." || part.includes("/"))) {
+    throw new Error("Expected a host, owner and repository name without slashes.");
+  }
+  const http = createClient<paths>({
+    baseUrl: options.baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+    credentials: "omit",
+    cache: "no-store",
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
+  const result = await http.GET("/public/repos/{host}/{owner}/{repo}", {
+    params: { path: { host, owner, repo } },
+  });
+  return unwrap(result).repo;
 }
 
 /**

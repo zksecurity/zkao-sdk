@@ -11,6 +11,22 @@ It runs on Node 18 or later and in any runtime with `fetch`.
 npm install @zksecurity/zkao-sdk
 ```
 
+## Look up a public repository
+
+Use `getPublicRepo` without a client, token or project id:
+
+```ts
+import { getPublicRepo } from "@zksecurity/zkao-sdk";
+
+const repo = await getPublicRepo({ host: "github", owner: "zksecurity", repo: "zkao-sdk" });
+console.log(repo.owner, repo.name, repo.organization?.name);
+```
+
+The result is a [`PublicRepo`](/api/operations/getpublicrepo/) with the repository's current name, public advisories and reporting channels.
+`organization` is `null` when the page names no maintainer organization.
+The function accepts the same `baseUrl` and `fetch` options as the project client.
+On `lookup_pending` or `rate_limited`, wait for `ZkaoApiError.retryAfterMs` milliseconds before trying again.
+
 ## Create a client
 
 ```ts
@@ -409,6 +425,7 @@ Every non-2xx response throws `ZkaoApiError`.
 | `status` | HTTP status. |
 | `code` | Machine-readable error code from the response, such as `insufficient_credits`. |
 | `message` | Human-readable message. |
+| `retryAfterMs` | How long to wait before trying again, in milliseconds, when the server sends `Retry-After`. |
 | `minimumCredits` | Set with `budget_below_minimum`: the smallest budget the launch accepts, in credits. |
 
 Branch on `code`, not on the message.

@@ -62,6 +62,13 @@ info:
     also carry a `slug`, the readable name used in app URLs: a project's in
     `/orgs/<org>/projects/<project>`, a repository's in `?repo=<repo>`.
 
+    ## Public pages
+    The endpoints under `/public` need no token.
+    `GET /public/repos/{host}/{owner}/{repo}`, `GET /public/orgs/{slug}`,
+    `GET /public/packages/{registry}/{name}` and `GET /public/people/{username}`
+    return public repository, organization, package and person details. Everything else in this API
+    needs a token.
+
     ## Errors
     All errors share the envelope `{ "error": { "code": "...", "message": "..." } }`.
     Identity failures (bad/expired/revoked token) collapse to a generic `401`.
@@ -99,6 +106,8 @@ tags:
     description: Incoming vulnerability reports, and investigating them
   - name: Advisories
     description: Coordinated disclosure advisories and their notification plan
+  - name: Public
+    description: Public pages of repositories, organizations, packages and people, readable without a token
 
 paths:
   /token:
@@ -1911,6 +1920,197 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /public/repos/{host}/{owner}/{repo}:
+    get:
+      tags: [Public]
+      operationId: getPublicRepo
+      summary: Get a repository's public page
+      description: >-
+        Needs no token. Returns what zkao's public page for the repository
+        shows: the zkao organization that maintains it, when one chose to be
+        named, that organization's published advisories for it, the affected
+        versions of any advisory it announced early, where to report a bug,
+        its security policy, and facts read from the host.
+
+
+        zkao creates the page the first time someone asks for it, by reading
+        the host. Until that read finishes, the answer is `503` with code
+        `lookup_pending` and a `Retry-After` header. Send the same request
+        again after that delay. One address may ask for a limited number of
+        pages zkao does not have yet. Past that the answer is `429`. Pages
+        that already exist are never limited.
+
+
+        A repository that was renamed, or asked for in another casing, answers
+        `200` with its current `owner` and `name`. A repository that does not
+        exist, a private one, and one whose page zkao does not publish all get
+        the same `404`.
+
+
+        Every response carries `Cache-Control: no-store`.
+      security: []
+      parameters:
+        - name: host
+          in: path
+          required: true
+          schema: { type: string, enum: [github] }
+          description: Where the repository lives. Only `github` resolves for now. Any other host is a `404`.
+        - name: owner
+          in: path
+          required: true
+          schema: { type: string }
+          description: The account that owns the repository. Case does not matter.
+        - name: repo
+          in: path
+          required: true
+          schema: { type: string }
+          description: The repository's name. Case does not matter.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repo]
+                properties:
+                  repo: { $ref: "#/components/schemas/PublicRepo" }
+        "404": { $ref: "#/components/responses/PublicRepoNotFound" }
+        "429": { $ref: "#/components/responses/PublicRepoLimited" }
+        "503": { $ref: "#/components/responses/PublicRepoPending" }
+
+  /public/orgs/{slug}:
+    get:
+      tags: [Public]
+      operationId: getPublicOrg
+      summary: Get an organization's public page
+      description: >-
+        Needs no token. Returns what zkao's public page for the organization
+        shows: its description, the GitHub accounts it proved it owns and
+        chose to be named for, the public repositories whose pages name it,
+        the scans, reports and findings it listed, its members who listed
+        themselves, when it shows members, and its SSH keys.
+
+
+        An organization appears only after its admins list it. One that is
+        not listed and one that does not exist get the same `404`.
+
+
+        Every response carries `Cache-Control: no-store`.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+          description: The organization's slug, as in `/public/orgs/<slug>`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [organization]
+                properties:
+                  organization: { $ref: "#/components/schemas/PublicOrg" }
+        "404": { $ref: "#/components/responses/PublicProfileNotFound" }
+
+  /public/people/{username}:
+    get:
+      tags: [Public]
+      operationId: getPublicPerson
+      summary: Get a person's public page
+      description: >-
+        Needs no token. Returns what zkao's public page for the person shows:
+        their name, bio, GitHub account, SSH keys, and the organizations they
+        belong to that are listed and show their members.
+
+
+        A person appears only after they list themselves. One who is not
+        listed and one who does not exist get the same `404`.
+
+
+        Every response carries `Cache-Control: no-store`.
+      security: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema: { type: string }
+          description: The person's zkao username. Case does not matter.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [person]
+                properties:
+                  person: { $ref: "#/components/schemas/PublicPerson" }
+        "404": { $ref: "#/components/responses/PublicProfileNotFound" }
+
+  /public/packages/{registry}/{name}:
+    get:
+      tags: [Public]
+      operationId: getPublicPackage
+      summary: Get a package's public page
+      description: >-
+        Needs no token. Returns what zkao's public page for the package shows:
+        its latest and recent versions, its license, the source repository its
+        registry names, and the score each listed organization gave it.
+
+
+        The source repository is what the registry claims. Nothing has checked
+        that the package is built from it.
+
+
+        zkao creates the page the first time someone asks for it, by reading
+        the registry. Until that read finishes, the answer is `503` with code
+        `lookup_pending` and a `Retry-After` header. Send the same request
+        again after that delay. One address may ask for a limited number of
+        pages zkao does not have yet. Past that the answer is `429`. Pages
+        that already exist are never limited.
+
+
+        A name asked for in another spelling the registry treats as the same
+        package answers `200` with the registry's spelling in `name`. A
+        package the registry does not have, a name its syntax does not allow,
+        and a package whose page zkao does not publish all get the same `404`.
+
+
+        Every response carries `Cache-Control: no-store`.
+      security: []
+      parameters:
+        - name: registry
+          in: path
+          required: true
+          schema: { type: string, enum: [npm, crates.io, go, pypi] }
+          description: The registry, in lowercase. Any other value is a `404`.
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+          description: >-
+            The package's name as its registry writes it. It is the rest of
+            the path, so a name with slashes (`@scope/name` on npm, a Go
+            module path such as `github.com/owner/module`) may be sent as it
+            is or with each slash percent-encoded as `%2F`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [package]
+                properties:
+                  package: { $ref: "#/components/schemas/PublicPackage" }
+        "404": { $ref: "#/components/responses/PublicPackageNotFound" }
+        "429": { $ref: "#/components/responses/PublicPackageLimited" }
+        "503": { $ref: "#/components/responses/PublicPackagePending" }
+
 webhooks:
   finding.confirmed:
     post:
@@ -2069,6 +2269,77 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    PublicRepoNotFound:
+      description: >-
+        zkao has no public page for this repository. It does not exist, it is
+        private, or zkao does not publish it. The three cannot be told apart.
+        (code `not_found`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicProfileNotFound:
+      description: >-
+        zkao has no public page under this name. Nothing by that name exists,
+        or it is not listed. The two cannot be told apart. (code `not_found`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicRepoLimited:
+      description: >-
+        This address asked for too many pages zkao does not have yet. Wait the
+        number of seconds in the `Retry-After` header. Pages that already exist
+        still answer. (code `rate_limited`)
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicRepoPending:
+      description: >-
+        zkao has not finished reading the repository from its host, so nothing
+        is known yet. Wait the number of seconds in the `Retry-After` header
+        and send the same request. (code `lookup_pending`)
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicPackageNotFound:
+      description: >-
+        zkao has no public page for this package. Its registry does not have
+        it, the name is not one the registry allows, or zkao does not publish
+        it. The three cannot be told apart. (code `not_found`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicPackageLimited:
+      description: >-
+        This address asked for too many pages zkao does not have yet. Wait the
+        number of seconds in the `Retry-After` header. Pages that already exist
+        still answer. (code `rate_limited`)
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PublicPackagePending:
+      description: >-
+        zkao has not finished reading the package from its registry, so
+        nothing is known yet. Wait the number of seconds in the `Retry-After`
+        header and send the same request. (code `lookup_pending`)
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
     Organization:
@@ -2187,7 +2458,7 @@ components:
           properties:
             code:
               type: string
-              enum: [unauthorized, forbidden, not_found, bad_request, conflict, insufficient_credits, budget_below_minimum, repository_initializing, diff_base_required, diff_base_not_allowed, diff_base_invalid, diff_empty, rate_limited, internal]
+              enum: [unauthorized, forbidden, not_found, bad_request, conflict, insufficient_credits, budget_below_minimum, repository_initializing, diff_base_required, diff_base_not_allowed, diff_base_invalid, diff_empty, rate_limited, lookup_pending, internal]
             message: { type: string }
             minimumCredits:
               type: integer
@@ -3506,3 +3777,420 @@ components:
         accessPassword:
           type: [string, "null"]
           description: The artifact's current access password, or null when it has no password.
+
+    PublicRepo:
+      type: object
+      required:
+        [host, owner, name, url, organization, advisories, pendingAdvisories, reportUrl, advisoryApplicationUrl, securityPolicy, privateVulnerabilityReporting, facts, fetchedAt]
+      properties:
+        host:
+          type: string
+          enum: [github]
+          description: Where the repository lives.
+        owner:
+          type: string
+          description: The owner's name as the host spells it now.
+        name:
+          type: string
+          description: The repository's name as the host spells it now.
+        url:
+          type: string
+          description: The repository on its host.
+        organization:
+          type: [object, "null"]
+          description: >-
+            The zkao organization that maintains the repository. Null when
+            nobody has proved they own it, or when the owner chose not to be
+            named.
+          required: [name, proof]
+          properties:
+            name: { type: string }
+            proof:
+              type: string
+              enum: [github-app, zkao]
+              description: >-
+                How the link was established. `github-app`: the organization
+                proved it owns the account with the zkao GitHub App. `zkao`:
+                zkao confirmed it.
+        advisories:
+          type: array
+          description: >-
+            Advisories that organization published for this repository, newest
+            first, at most 50. Empty when `organization` is null.
+          items: { $ref: "#/components/schemas/PublicRepoAdvisory" }
+        pendingAdvisories:
+          type: array
+          description: >-
+            Advisories that organization has not published yet but chose to
+            announce. Each entry says only which versions of this repository
+            are affected. It carries no title, severity, identifier or date.
+            An unpublished advisory nobody announced is never listed. Empty
+            when `organization` is null.
+          items:
+            type: object
+            required: [affected]
+            properties:
+              affected:
+                type: array
+                description: The versions of this repository the advisory affects.
+                items: { $ref: "#/components/schemas/PublicRepoAffectedRange" }
+        reportUrl:
+          type: [string, "null"]
+          description: >-
+            The page where an approved zkao account sends a bug report to the
+            maintainers in its organization's name. Null when the maintainers
+            do not take reports through zkao.
+        advisoryApplicationUrl:
+          type: [string, "null"]
+          description: >-
+            The page where an organization applies to be told about this
+            repository's advisories. Null when `organization` is null or it
+            runs no security program for the repository. It says nothing about
+            whether an advisory is pending.
+        securityPolicy:
+          type: [object, "null"]
+          description: The repository's `SECURITY.md`. Null when it has none.
+          required: [source, path, text, truncated]
+          properties:
+            source:
+              type: string
+              enum: [repository, owner-default]
+              description: >-
+                `repository`: the file is in this repository. `owner-default`:
+                it is in the owner's `.github` repository and applies to all of
+                the owner's repositories.
+            path: { type: string }
+            text: { type: string }
+            truncated:
+              type: boolean
+              description: True when `text` is only the start of a long file.
+        privateVulnerabilityReporting:
+          type: [boolean, "null"]
+          description: >-
+            Whether the host's private vulnerability reporting is on. Null when
+            the host would not say.
+        facts:
+          type: object
+          description: What the host said about the repository at `fetchedAt`.
+          required: [stars, language, license, defaultBranch, archived, fork, pushedAt]
+          properties:
+            stars: { type: integer }
+            language: { type: [string, "null"] }
+            license:
+              type: [string, "null"]
+              description: The license's SPDX identifier, when the host found one.
+            defaultBranch: { type: string }
+            archived: { type: boolean }
+            fork: { type: boolean }
+            pushedAt: { type: [string, "null"], format: date-time }
+        fetchedAt:
+          type: string
+          format: date-time
+          description: When zkao last read the repository from its host.
+
+    PublicPackage:
+      type: object
+      required:
+        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, scores, averageScore, fetchedAt]
+      properties:
+        registry:
+          type: string
+          enum: [npm, crates.io, Go, PyPI]
+          description: The registry the package is on.
+        name:
+          type: string
+          description: The package's name as the registry spells it.
+        url:
+          type: string
+          description: The package on its registry.
+        latestVersion:
+          type: [string, "null"]
+          description: The version the registry calls the latest.
+        latestPublishedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When that version was published. Null when the registry did not say.
+        latestStatus: { $ref: "#/components/schemas/PublicPackageVersionStatus" }
+        license:
+          type: [string, "null"]
+          description: The license the registry states for the latest version.
+        versions:
+          type: array
+          description: The most recent versions, newest first, at most 20.
+          items:
+            type: object
+            required: [version, publishedAt, status]
+            properties:
+              version: { type: string }
+              publishedAt:
+                type: [string, "null"]
+                format: date-time
+                description: Null when the registry gives no date for the version.
+              status: { $ref: "#/components/schemas/PublicPackageVersionStatus" }
+        source:
+          type: [object, "null"]
+          description: The source repository the registry names. Null when it names none.
+          required: [url, verification, repo]
+          properties:
+            url: { type: string }
+            verification:
+              type: string
+              enum: [claimed]
+              description: >-
+                `claimed`: the registry names this repository and nothing has
+                checked that the package is built from it.
+            repo:
+              type: [object, "null"]
+              description: Set when the source is a GitHub repository.
+              required: [host, owner, name, url, page]
+              properties:
+                host: { type: string, enum: [github] }
+                owner: { type: string }
+                name: { type: string }
+                url:
+                  type: string
+                  description: The repository's public page on zkao.
+                page:
+                  type: [object, "null"]
+                  description: >-
+                    What the repository's public page shows. Null until
+                    someone has opened that page.
+                  required: [organization, publishedAdvisories]
+                  properties:
+                    organization:
+                      type: [object, "null"]
+                      description: The zkao organization that page names.
+                      required: [name]
+                      properties:
+                        name: { type: string }
+                    publishedAdvisories:
+                      type: integer
+                      description: Published advisories that page lists.
+        scores:
+          type: array
+          description: >-
+            The current score of each organization listed on zkao public,
+            newest first. One per organization. The member who posted it is
+            never shown.
+          items: { $ref: "#/components/schemas/PublicPackageScore" }
+        averageScore:
+          type: [number, "null"]
+          description: The mean of `scores`, one per organization. Null when there are none.
+        fetchedAt:
+          type: string
+          format: date-time
+          description: When zkao last read the package from its registry.
+
+    PublicPackageVersionStatus:
+      type: [string, "null"]
+      enum: [deprecated, yanked, null]
+      description: >-
+        `deprecated`: its publisher marked it deprecated. `yanked`: it was
+        withdrawn from the registry. Null otherwise.
+
+    PublicPackageScore:
+      type: object
+      required: [organization, score, version, reason, postedAt]
+      properties:
+        organization:
+          type: object
+          required: [name, slug, url]
+          properties:
+            name: { type: string }
+            slug: { type: string }
+            url:
+              type: string
+              description: The organization's public page on zkao.
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: From 1 (avoid) to 5 (solid).
+        version:
+          type: [string, "null"]
+          description: The version the organization scored, when it named one.
+        reason: { type: string }
+        postedAt: { type: string, format: date-time }
+
+    PublicRepoAdvisory:
+      type: object
+      required: [publicId, title, severity, cveId, publishedAt, url, affected]
+      properties:
+        publicId:
+          type: string
+          description: Readable identifier, e.g. `ADVISORY-ADV-2026-0045`.
+        title: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        cveId: { type: [string, "null"] }
+        publishedAt: { type: [string, "null"], format: date-time }
+        url:
+          type: string
+          description: The advisory's public page.
+        affected:
+          type: array
+          description: The versions of this repository the advisory affects.
+          items: { $ref: "#/components/schemas/PublicRepoAffectedRange" }
+
+    PublicRepoAffectedRange:
+      type: object
+      required: [introducedIn, fixedIn]
+      properties:
+        introducedIn:
+          type: string
+          description: First version carrying the defect.
+        fixedIn:
+          type: [string, "null"]
+          description: Version that closes the range. Null while no patch exists.
+
+    PublicKey:
+      type: object
+      description: An SSH public key shown on a public page. Nothing in zkao uses it.
+      required: [label, keyType, fingerprint]
+      properties:
+        label: { type: string }
+        keyType:
+          type: string
+          description: The key's algorithm, e.g. `ssh-ed25519`.
+        fingerprint:
+          type: string
+          description: "`SHA256:` and the unpadded base64 digest, as `ssh-keygen -l` prints it."
+
+    PublicGithubAccount:
+      type: object
+      description: A GitHub account zkao checked.
+      required: [login, url]
+      properties:
+        login: { type: string }
+        url:
+          type: string
+          description: The account on GitHub.
+
+    PublicOrg:
+      type: object
+      required:
+        [slug, name, description, url, githubAccounts, repositories, shares, people, keys, facts]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description:
+          type: [string, "null"]
+          description: What the organization wrote about itself.
+        url:
+          type: string
+          description: The organization's public page.
+        githubAccounts:
+          type: array
+          description: >-
+            GitHub accounts the organization proved it owns with the zkao
+            GitHub App and chose to be named for.
+          items: { $ref: "#/components/schemas/PublicGithubAccount" }
+        repositories:
+          type: array
+          description: >-
+            Public repositories whose zkao pages name this organization, at
+            most 100. `facts.repositories` counts all of them.
+          items:
+            type: object
+            required: [host, owner, name, url]
+            properties:
+              host: { type: string, enum: [github] }
+              owner: { type: string }
+              name: { type: string }
+              url:
+                type: string
+                description: The repository's public page on zkao.
+        shares:
+          type: array
+          description: >-
+            Scans, reports and findings the organization listed, most recently
+            listed first, at most 100. `facts.shares` counts all of them.
+          items:
+            type: object
+            required: [type, publicId, title, date, url, repository]
+            properties:
+              type: { type: string, enum: [scan, report, finding] }
+              publicId: { type: string }
+              title:
+                type: [string, "null"]
+                description: A report's or a finding's title. Null for a scan.
+              date:
+                type: [string, "null"]
+                format: date-time
+                description: When the share was published.
+              url:
+                type: string
+                description: The share's public page.
+              repository:
+                type: [object, "null"]
+                description: >-
+                  The scanned repository. Set only for a scan of a public
+                  repository that has a page on zkao.
+                required: [owner, name]
+                properties:
+                  owner: { type: string }
+                  name: { type: string }
+        people:
+          type: array
+          description: >-
+            Members who listed themselves. Empty unless the organization chose
+            to show its members.
+          items:
+            type: object
+            required: [username, name, url]
+            properties:
+              username: { type: string }
+              name:
+                type: string
+                description: The person's name, or their username when they set none.
+              url:
+                type: string
+                description: The person's public page.
+        keys:
+          type: array
+          items: { $ref: "#/components/schemas/PublicKey" }
+        facts:
+          type: object
+          description: Counts zkao checked.
+          required: [repositories, shares]
+          properties:
+            repositories:
+              type: integer
+              description: Public repositories whose pages name this organization.
+            shares:
+              type: integer
+              description: Scans, reports and findings the organization listed.
+
+    PublicPerson:
+      type: object
+      required: [username, name, bio, url, githubAccount, organizations, keys]
+      properties:
+        username: { type: string }
+        name:
+          type: string
+          description: The person's name, or their username when they set none.
+        bio: { type: [string, "null"] }
+        url:
+          type: string
+          description: The person's public page.
+        githubAccount:
+          description: The GitHub account the person linked. Null when they linked none.
+          oneOf:
+            - { $ref: "#/components/schemas/PublicGithubAccount" }
+            - { type: "null" }
+        organizations:
+          type: array
+          description: >-
+            Organizations the person belongs to, among those that are listed
+            and chose to show their members.
+          items:
+            type: object
+            required: [slug, name, url]
+            properties:
+              slug: { type: string }
+              name: { type: string }
+              url:
+                type: string
+                description: The organization's public page.
+        keys:
+          type: array
+          items: { $ref: "#/components/schemas/PublicKey" }
