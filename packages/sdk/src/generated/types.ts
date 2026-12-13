@@ -2080,15 +2080,26 @@ export interface components {
                  */
                 publishedAt: string | null;
                 status: components["schemas"]["PublicPackageVersionStatus"];
+                /** @description Per-version bidirectional verification result when confirmed official. */
+                verification?: {
+                    /** @enum {string} */
+                    status?: "PENDING" | "VERIFIED_SOURCE" | "VERIFIED_PROVENANCE" | "PARTIAL" | "FAILED" | "UNVERIFIABLE";
+                    commitSha?: string | null;
+                    matchedTag?: string | null;
+                    publisherProofKind?: string | null;
+                    summary?: string | null;
+                    /** Format: date-time */
+                    checkedAt?: string | null;
+                } | null;
             }[];
             /** @description The source repository the registry names. Null when it names none. */
             source: {
                 url: string;
                 /**
-                 * @description `claimed`: the registry names this repository and nothing has checked that the package is built from it.
+                 * @description Bidirectional package-to-repository verification status for the latest version, or an organization's unaffiliated/malicious flag.
                  * @enum {string}
                  */
-                verification: "claimed";
+                verification: "claimed" | "verified_source" | "verified_provenance" | "partial" | "pending" | "failed" | "unverifiable" | "unaffiliated" | "malicious";
                 /** @description Set when the source is a GitHub repository. */
                 repo: {
                     /** @enum {string} */
@@ -2108,6 +2119,25 @@ export interface components {
                     } | null;
                 } | null;
             } | null;
+            /** @description Active repository-owner stances (OFFICIAL, UNAFFILIATED, MALICIOUS) with live ownership verified. */
+            links: {
+                /** @enum {string} */
+                stance: "OFFICIAL" | "UNAFFILIATED" | "MALICIOUS";
+                note: string | null;
+                /** Format: date-time */
+                decidedAt: string;
+                organization: {
+                    name: string;
+                    slug: string | null;
+                };
+                repo: {
+                    /** @enum {string} */
+                    host: "github";
+                    owner: string;
+                    name: string;
+                    url: string;
+                };
+            }[];
             /** @description The current score of each organization listed on zkao public, newest first. One per organization. The member who posted it is never shown. */
             scores: components["schemas"]["PublicPackageScore"][];
             /** @description The mean of `scores`, one per organization. Null when there are none. */

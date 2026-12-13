@@ -3893,7 +3893,7 @@ components:
     PublicPackage:
       type: object
       required:
-        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, scores, averageScore, fetchedAt]
+        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, links, scores, averageScore, fetchedAt]
       properties:
         registry:
           type: string
@@ -3929,6 +3929,20 @@ components:
                 format: date-time
                 description: Null when the registry gives no date for the version.
               status: { $ref: "#/components/schemas/PublicPackageVersionStatus" }
+              verification:
+                type: [object, "null"]
+                description: Per-version bidirectional verification result when confirmed official.
+                properties:
+                  status:
+                    type: string
+                    enum: [PENDING, VERIFIED_SOURCE, VERIFIED_PROVENANCE, PARTIAL, FAILED, UNVERIFIABLE]
+                  commitSha: { type: [string, "null"] }
+                  matchedTag: { type: [string, "null"] }
+                  publisherProofKind: { type: [string, "null"] }
+                  summary: { type: [string, "null"] }
+                  checkedAt:
+                    type: [string, "null"]
+                    format: date-time
         source:
           type: [object, "null"]
           description: The source repository the registry names. Null when it names none.
@@ -3937,10 +3951,19 @@ components:
             url: { type: string }
             verification:
               type: string
-              enum: [claimed]
+              enum:
+                - claimed
+                - verified_source
+                - verified_provenance
+                - partial
+                - pending
+                - failed
+                - unverifiable
+                - unaffiliated
+                - malicious
               description: >-
-                `claimed`: the registry names this repository and nothing has
-                checked that the package is built from it.
+                Bidirectional package-to-repository verification status for the
+                latest version, or an organization's unaffiliated/malicious flag.
             repo:
               type: [object, "null"]
               description: Set when the source is a GitHub repository.
@@ -3968,6 +3991,34 @@ components:
                     publishedAdvisories:
                       type: integer
                       description: Published advisories that page lists.
+        links:
+          type: array
+          description: Active repository-owner stances (OFFICIAL, UNAFFILIATED, MALICIOUS) with live ownership verified.
+          items:
+            type: object
+            required: [stance, note, decidedAt, organization, repo]
+            properties:
+              stance:
+                type: string
+                enum: [OFFICIAL, UNAFFILIATED, MALICIOUS]
+              note: { type: [string, "null"] }
+              decidedAt:
+                type: string
+                format: date-time
+              organization:
+                type: object
+                required: [name, slug]
+                properties:
+                  name: { type: string }
+                  slug: { type: [string, "null"] }
+              repo:
+                type: object
+                required: [host, owner, name, url]
+                properties:
+                  host: { type: string, enum: [github] }
+                  owner: { type: string }
+                  name: { type: string }
+                  url: { type: string }
         scores:
           type: array
           description: >-
