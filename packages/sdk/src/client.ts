@@ -472,6 +472,13 @@ export class ZkaoOrganizationClient {
   }
 }
 
+export type ApiRequestMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export type ApiRequestOptions = {
+  body?: unknown;
+  signal?: AbortSignal;
+};
+
 /**
  * Typed client for one zkao project. Every call is scoped to that project; see
  * https://zkao.io/openapi/v1.yaml for the full contract.
@@ -499,26 +506,62 @@ export class ZkaoClient {
    * POST a JSON body to a project route that is not in the generated `paths`.
    * Same error envelope handling as the typed calls.
    */
-  private async postUntyped<T>(path: string, body: unknown): Promise<T> {
-    const url = `${this.baseUrl.replace(/\/+$/, "")}/projects/${encodeURIComponent(this.projectId)}${path}`;
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = undefined;
+  /**
+   * Send an authenticated request to any API endpoint. A project-relative path
+   * like `/scans` or `/custom-hunts` resolves under `/projects/{projectId}`;
+   * paths starting with `/projects/`, `/organizations/`, `/public/`, or
+   * `/token` resolve directly against the API root.
+   */
+  async request<T = unknown>(
+    method: ApiRequestMethod,
+    path: string,
+    opts: ApiRequestOptions = {}
+  ): Promise<T> {
+    if (!path || path.includes("://") || path.startsWith("//")) {
+      throw new Error(`Invalid API path "${path}"`);
     }
-    if (response.ok && payload !== undefined) {
-      return payload as T;
+    const normalized = path.startsWith("/") ? path : `/${path}`;
+    const base = this.baseUrl.replace(/\/+$/, "");
+    const rootScoped =
+      normalized.startsWith("/projects/") ||
+      normalized.startsWith("/organizations/") ||
+      normalized.startsWith("/public/") ||
+      normalized === "/token" ||
+      normalized.startsWith("/token?") ||
+      normalized.startsWith("/token/");
+    const url = rootScoped
+      ? `${base}${normalized}`
+      : `${base}/projects/${encodeURIComponent(this.projectId)}${normalized}`;
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.token}`,
+    };
+    const init: RequestInit = {
+      method,
+      headers,
+      signal: opts.signal,
+    };
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    }
+    const response = await this.fetchImpl(url, init);
+    const text = await response.text();
+    let payload: unknown;
+    if (text.length > 0) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = undefined;
+      }
+    }
+    if (response.ok) {
+      return (payload ?? null) as T;
     }
     return unwrap<T>({ error: payload, response });
+  }
+
+  private async postUntyped<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>("POST", path, { body });
   }
 
   private get path() {

@@ -14,6 +14,8 @@ export {
   DEFAULT_BASE_URL,
   isTerminalScanStatus,
   TERMINAL_SCAN_STATUSES,
+  type ApiRequestMethod,
+  type ApiRequestOptions,
   type WaitForRepositoryReadyOptions,
   type WaitForScanOptions,
   type WaitForTriageRunOptions,

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { Command, InvalidArgumentError } from "commander";
 import {
+  type ApiRequestMethod,
   type ContinuousFeatureId,
   type ContinuousTesting,
   type LaunchScanRequest,
@@ -1277,6 +1278,58 @@ program
   .command("presets")
   .description("List scan presets the project can launch")
   .action(() => run((c) => c.listScanPresets()));
+
+// --- raw API --------------------------------------------------------------
+
+const API_METHODS = new Set<ApiRequestMethod>([
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+]);
+
+program
+  .command("api <method> <path>")
+  .description(
+    "Send an authenticated API request (project-relative path by default)"
+  )
+  .option("--input <file|->", "JSON request body from a file, or - for stdin")
+  .option("--data <json>", "inline JSON request body")
+  .action(
+    (
+      rawMethod: string,
+      path: string,
+      opts: { input?: string; data?: string }
+    ) => {
+      const upper = rawMethod.toUpperCase() as ApiRequestMethod;
+      if (!API_METHODS.has(upper)) {
+        fail(
+          `Unsupported HTTP method "${rawMethod}". Use GET, POST, PUT, PATCH, or DELETE.`
+        );
+      }
+      if (opts.input !== undefined && opts.data !== undefined) {
+        fail("Pass either --input or --data, not both.");
+      }
+      let body: unknown;
+      if (opts.input !== undefined || opts.data !== undefined) {
+        const raw =
+          opts.input !== undefined ? readContentArg(opts.input) : opts.data!;
+        try {
+          body = JSON.parse(raw);
+        } catch (err) {
+          fail(
+            `Request body must be valid JSON: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          );
+        }
+      }
+      return run((c) =>
+        c.request(upper, path, body === undefined ? undefined : { body })
+      );
+    }
+  );
 
 /**
  * Node's fetch rejects connection failures with a bare TypeError("fetch
