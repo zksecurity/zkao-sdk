@@ -3816,7 +3816,7 @@ components:
 
     AgentQuestion:
       type: object
-      required: [id, repositoryId, branch, text, options, askedAt, asker]
+      required: [id, repositoryId, branch, text, example, options, askedAt, asker]
       properties:
         id: { type: string }
         repositoryId: { type: string }
@@ -3824,6 +3824,9 @@ components:
           type: [string, "null"]
           description: The branch the analysis runs on. Null is the repository's default branch.
         text: { type: string }
+        example:
+          type: [string, "null"]
+          description: Optional concrete example illustrating the question, or null when omitted.
         options:
           type: array
           items:

@@ -2040,6 +2040,8 @@ export interface components {
             /** @description The branch the analysis runs on. Null is the repository's default branch. */
             branch: string | null;
             text: string;
+            /** @description Optional concrete example illustrating the question, or null when omitted. */
+            example: string | null;
             options: {
                 label: string;
                 description: string | null;
