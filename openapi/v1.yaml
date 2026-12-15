@@ -2210,6 +2210,22 @@ webhooks:
             schema: { $ref: "#/components/schemas/FindingConfirmedEvent" }
       responses:
         "200": { description: Any 2xx status acknowledges the event. }
+  scan.completed:
+    post:
+      summary: A scan in the project completed
+      description: |
+        Sent once per webhook when an automated scan in the project reaches
+        COMPLETED. Uses the same `zkao-signature`, `zkao-event-id`, and
+        `zkao-event-type` headers and retry behavior as `finding.confirmed`.
+      operationId: scanCompletedWebhook
+      tags: [Scans]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScanCompletedEvent" }
+      responses:
+        "200": { description: Any 2xx status acknowledges the event. }
   webhook.test:
     post:
       summary: A test event a project admin sent from the Integrations page
@@ -2879,6 +2895,46 @@ components:
                   properties:
                     owner: { type: string }
                     name: { type: string }
+                webUrl: { type: [string, "null"], format: uri }
+
+    ScanCompletedEvent:
+      type: object
+      required: [id, type, createdAt, data]
+      properties:
+        id: { type: string, description: Event id. Retries reuse it. }
+        type: { type: string, const: scan.completed }
+        createdAt: { type: string, format: date-time }
+        data:
+          type: object
+          required: [projectId, scan]
+          properties:
+            projectId: { type: string }
+            scan:
+              type: object
+              required: [id, status, repositoryId, repository, branch, commitHash, baseCommit, presetName, effort, createdAt, startedAt, completedAt, findingsCount, webUrl]
+              properties:
+                id: { type: string, description: "Fetch full scan details with GET /projects/{projectId}/scans/{scanId}." }
+                status: { type: string, const: COMPLETED }
+                repositoryId: { type: string }
+                repository:
+                  type: [object, "null"]
+                  properties:
+                    owner: { type: string }
+                    name: { type: string }
+                branch: { type: [string, "null"] }
+                commitHash: { type: [string, "null"] }
+                baseCommit: { type: [string, "null"] }
+                presetName: { type: [string, "null"] }
+                effort: { type: [string, "null"] }
+                createdAt: { type: string, format: date-time }
+                startedAt: { type: [string, "null"], format: date-time }
+                completedAt: { type: [string, "null"], format: date-time }
+                findingsCount:
+                  type: object
+                  required: [confirmed, needsReview]
+                  properties:
+                    confirmed: { type: integer }
+                    needsReview: { type: integer }
                 webUrl: { type: [string, "null"], format: uri }
 
     WebhookTestEvent:
@@ -3851,10 +3907,53 @@ components:
           type: [string, "null"]
           description: The artifact's current access password, or null when it has no password.
 
+    PublicRepoWidgets:
+      type: object
+      description: >-
+        Live status widgets opted in by a publicly listed organization for one
+        of its public repositories. Each field is null when disabled or absent.
+      required: [continuousSecurity, quantumReadiness, lastScan]
+      properties:
+        continuousSecurity:
+          type: [string, "null"]
+          enum: ["on", null]
+          description: >-
+            Set to `on` while Continuous Security is active with a monthly
+            budget and the organization has enabled this widget.
+        quantumReadiness:
+          type: [object, "null"]
+          description: >-
+            Score from the owning organization's latest listed Quantum
+            Readiness scan.
+          required: [score, bandId, bandName, unconfirmed, commitHash, completedAt, reportUrl]
+          properties:
+            score: { type: integer, minimum: 0, maximum: 100 }
+            bandId:
+              type: string
+              enum: [redesign, rework, library-swap, q-ready]
+            bandName: { type: string }
+            unconfirmed: { type: boolean }
+            commitHash: { type: string }
+            completedAt: { type: string, format: date-time }
+            reportUrl: { type: string }
+        lastScan:
+          type: [object, "null"]
+          description: >-
+            Metadata for the owning organization's latest completed automated
+            scan. Never includes finding counts.
+          required: [completedAt, label, commitHash, url]
+          properties:
+            completedAt: { type: string, format: date-time }
+            label: { type: string }
+            commitHash: { type: string }
+            url:
+              type: [string, "null"]
+              description: Link to the public scan page when that scan is also listed.
+
     PublicRepo:
       type: object
       required:
-        [host, owner, name, url, organization, advisories, pendingAdvisories, reportUrl, advisoryApplicationUrl, securityPolicy, privateVulnerabilityReporting, facts, fetchedAt]
+        [host, owner, name, url, organization, advisories, pendingAdvisories, reportUrl, advisoryApplicationUrl, securityPolicy, privateVulnerabilityReporting, facts, widgets, fetchedAt]
       properties:
         host:
           type: string
@@ -3956,6 +4055,7 @@ components:
             archived: { type: boolean }
             fork: { type: boolean }
             pushedAt: { type: [string, "null"], format: date-time }
+        widgets: { $ref: "#/components/schemas/PublicRepoWidgets" }
         fetchedAt:
           type: string
           format: date-time
@@ -3964,7 +4064,7 @@ components:
     PublicPackage:
       type: object
       required:
-        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, links, scores, averageScore, fetchedAt]
+        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, links, sourceRepoWidgets, scores, averageScore, fetchedAt]
       properties:
         registry:
           type: string
@@ -4097,6 +4197,21 @@ components:
             newest first. One per organization. The member who posted it is
             never shown.
           items: { $ref: "#/components/schemas/PublicPackageScore" }
+        sourceRepoWidgets:
+          type: [object, "null"]
+          description: >-
+            Source repository status widgets inherited only when an official
+            link has a verified latest release and no active disavowal.
+          required: [repo, verifiedCommitSha, widgets]
+          properties:
+            repo:
+              type: object
+              required: [owner, name]
+              properties:
+                owner: { type: string }
+                name: { type: string }
+            verifiedCommitSha: { type: [string, "null"] }
+            widgets: { $ref: "#/components/schemas/PublicRepoWidgets" }
         averageScore:
           type: [number, "null"]
           description: The mean of `scores`, one per organization. Null when there are none.
@@ -4291,7 +4406,7 @@ components:
             most 100. `facts.repositories` counts all of them.
           items:
             type: object
-            required: [host, owner, name, url]
+            required: [host, owner, name, url, officialPackages, widgets]
             properties:
               host: { type: string, enum: [github] }
               owner: { type: string }
@@ -4299,6 +4414,19 @@ components:
               url:
                 type: string
                 description: The repository's public page on zkao.
+              officialPackages:
+                type: array
+                description: Confirmed official packages linked to this repository.
+                items:
+                  type: object
+                  required: [registry, name, latestVersion, verificationStatus, url]
+                  properties:
+                    registry: { type: string, enum: [npm, crates.io, Go, PyPI] }
+                    name: { type: string }
+                    latestVersion: { type: [string, "null"] }
+                    verificationStatus: { type: [string, "null"] }
+                    url: { type: string }
+              widgets: { $ref: "#/components/schemas/PublicRepoWidgets" }
         shares:
           type: array
           description: >-

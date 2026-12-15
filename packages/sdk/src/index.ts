@@ -93,6 +93,7 @@ export {
   type Report,
   type ReportStatus,
   type FindingConfirmedEvent,
+  type ScanCompletedEvent,
   type WebhookTestEvent,
   type WebhookEvent,
 } from "./client";

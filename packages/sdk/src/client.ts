@@ -78,9 +78,13 @@ export type Report = Schemas["Report"];
 export type SubmitReportRequest = Schemas["SubmitReportRequest"];
 export type SubmitReportResult = Schemas["SubmitReportResult"];
 export type FindingConfirmedEvent = Schemas["FindingConfirmedEvent"];
+export type ScanCompletedEvent = Schemas["ScanCompletedEvent"];
 export type WebhookTestEvent = Schemas["WebhookTestEvent"];
 /** The body of a webhook request. Switch on `type`. */
-export type WebhookEvent = FindingConfirmedEvent | WebhookTestEvent;
+export type WebhookEvent =
+  | FindingConfirmedEvent
+  | ScanCompletedEvent
+  | WebhookTestEvent;
 /** The triage statuses a report moves through. */
 export type ReportStatus =
   | "NEW"

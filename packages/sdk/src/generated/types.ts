@@ -1137,6 +1137,28 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "scan.completed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A scan in the project completed
+         * @description Sent once per webhook when an automated scan in the project reaches
+         *     COMPLETED. Uses the same `zkao-signature`, `zkao-event-id`, and
+         *     `zkao-event-type` headers and retry behavior as `finding.confirmed`.
+         */
+        post: operations["scanCompletedWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "webhook.test": {
         parameters: {
             query?: never;
@@ -1491,6 +1513,45 @@ export interface components {
                         owner?: string;
                         name?: string;
                     } | null;
+                    /** Format: uri */
+                    webUrl: string | null;
+                };
+            };
+        };
+        ScanCompletedEvent: {
+            /** @description Event id. Retries reuse it. */
+            id: string;
+            /** @constant */
+            type: "scan.completed";
+            /** Format: date-time */
+            createdAt: string;
+            data: {
+                projectId: string;
+                scan: {
+                    /** @description Fetch full scan details with GET /projects/{projectId}/scans/{scanId}. */
+                    id: string;
+                    /** @constant */
+                    status: "COMPLETED";
+                    repositoryId: string;
+                    repository: {
+                        owner?: string;
+                        name?: string;
+                    } | null;
+                    branch: string | null;
+                    commitHash: string | null;
+                    baseCommit: string | null;
+                    presetName: string | null;
+                    effort: string | null;
+                    /** Format: date-time */
+                    createdAt: string;
+                    /** Format: date-time */
+                    startedAt: string | null;
+                    /** Format: date-time */
+                    completedAt: string | null;
+                    findingsCount: {
+                        confirmed: number;
+                        needsReview: number;
+                    };
                     /** Format: uri */
                     webUrl: string | null;
                 };
@@ -2013,6 +2074,35 @@ export interface components {
             /** @description The artifact's current access password, or null when it has no password. */
             accessPassword?: string | null;
         };
+        /** @description Live status widgets opted in by a publicly listed organization for one of its public repositories. Each field is null when disabled or absent. */
+        PublicRepoWidgets: {
+            /**
+             * @description Set to `on` while Continuous Security is active with a monthly budget and the organization has enabled this widget.
+             * @enum {string|null}
+             */
+            continuousSecurity: "on" | null;
+            /** @description Score from the owning organization's latest listed Quantum Readiness scan. */
+            quantumReadiness: {
+                score: number;
+                /** @enum {string} */
+                bandId: "redesign" | "rework" | "library-swap" | "q-ready";
+                bandName: string;
+                unconfirmed: boolean;
+                commitHash: string;
+                /** Format: date-time */
+                completedAt: string;
+                reportUrl: string;
+            } | null;
+            /** @description Metadata for the owning organization's latest completed automated scan. Never includes finding counts. */
+            lastScan: {
+                /** Format: date-time */
+                completedAt: string;
+                label: string;
+                commitHash: string;
+                /** @description Link to the public scan page when that scan is also listed. */
+                url: string | null;
+            } | null;
+        };
         PublicRepo: {
             /**
              * @description Where the repository lives.
@@ -2071,6 +2161,7 @@ export interface components {
                 /** Format: date-time */
                 pushedAt: string | null;
             };
+            widgets: components["schemas"]["PublicRepoWidgets"];
             /**
              * Format: date-time
              * @description When zkao last read the repository from its host.
@@ -2166,6 +2257,15 @@ export interface components {
             }[];
             /** @description The current score of each organization listed on zkao public, newest first. One per organization. The member who posted it is never shown. */
             scores: components["schemas"]["PublicPackageScore"][];
+            /** @description Source repository status widgets inherited only when an official link has a verified latest release and no active disavowal. */
+            sourceRepoWidgets: {
+                repo: {
+                    owner: string;
+                    name: string;
+                };
+                verifiedCommitSha: string | null;
+                widgets: components["schemas"]["PublicRepoWidgets"];
+            } | null;
             /** @description The mean of `scores`, one per organization. Null when there are none. */
             averageScore: number | null;
             /**
@@ -2289,6 +2389,16 @@ export interface components {
                 name: string;
                 /** @description The repository's public page on zkao. */
                 url: string;
+                /** @description Confirmed official packages linked to this repository. */
+                officialPackages: {
+                    /** @enum {string} */
+                    registry: "npm" | "crates.io" | "Go" | "PyPI";
+                    name: string;
+                    latestVersion: string | null;
+                    verificationStatus: string | null;
+                    url: string;
+                }[];
+                widgets: components["schemas"]["PublicRepoWidgets"];
             }[];
             /** @description Scans, reports and findings the organization listed, most recently listed first, at most 100. `facts.shares` counts all of them. */
             shares: {
@@ -4466,6 +4576,28 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FindingConfirmedEvent"];
+            };
+        };
+        responses: {
+            /** @description Any 2xx status acknowledges the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scanCompletedWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanCompletedEvent"];
             };
         };
         responses: {
