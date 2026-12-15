@@ -27,6 +27,7 @@ info:
       - `contacts:write` — add an advisory contact
       - `automations:write` controls Continuous Security schedules, analyses, and budgets
       - `reports:write` — submit a vulnerability report to the programme
+      - `packages:score` — post and remove organization scores on public packages
 
     `GET /token` tells a token which project, and which organization, it
     belongs to.
@@ -2053,6 +2054,76 @@ paths:
         "404": { $ref: "#/components/responses/PublicProfileNotFound" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /package-scores:
+    post:
+      tags: [Public]
+      operationId: scorePackage
+      summary: Post or replace an organization's score for a public package
+      description: >-
+        Requires a project or organization bearer token with scope
+        `packages:score`. The token's creator must belong to the organization,
+        and the organization must be listed on zkao public. Posting again
+        replaces the organization's current score; earlier rows stay as history.
+
+
+        The package page must already exist on zkao. Call
+        `GET /public/packages/{registry}/{name}` first to index it and read
+        existing scores and maintainer stances. Missing and blocked packages
+        both answer `404`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScorePackageRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [score]
+                properties:
+                  score: { $ref: "#/components/schemas/PackageScoreResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/PublicPackageNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [Public]
+      operationId: removePackageScore
+      summary: Remove an organization's current score for a public package
+      description: >-
+        Requires a project or organization bearer token with scope
+        `packages:score`. The token's creator must be an owner or admin of the
+        organization. Works even if the organization is currently unlisted so
+        admins can clean up prior scores.
+      parameters:
+        - name: registry
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [npm, crates.io, go, pypi, Go, PyPI]
+          description: The package's registry.
+        - name: name
+          in: query
+          required: true
+          schema: { type: string }
+          description: The package's name as its registry writes it.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemovePackageScoreResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /public/packages/{registry}/{name}:
     get:
       tags: [Public]
@@ -4064,6 +4135,82 @@ components:
           description: The version the organization scored, when it named one.
         reason: { type: string }
         postedAt: { type: string, format: date-time }
+
+    ScorePackageRequest:
+      type: object
+      required: [registry, name, score, reason]
+      properties:
+        registry:
+          type: string
+          enum: [npm, crates.io, go, pypi, Go, PyPI]
+          description: The package's registry (lowercase or canonical spelling).
+        name:
+          type: string
+          minLength: 1
+          maxLength: 214
+          description: The package's name as its registry writes it.
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: From 1 (avoid) to 5 (solid).
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Why your organization gave this score.
+        version:
+          type: [string, "null"]
+          maxLength: 120
+          description: Optional package version assessed.
+
+    PackageScorePackageRef:
+      type: object
+      required: [registry, name, url]
+      properties:
+        registry:
+          type: string
+          enum: [npm, crates.io, Go, PyPI]
+        name: { type: string }
+        url:
+          type: string
+          description: The package's public page on zkao.
+
+    PackageScoreResponse:
+      type: object
+      required: [package, organization, score, version, reason, postedAt]
+      properties:
+        package: { $ref: "#/components/schemas/PackageScorePackageRef" }
+        organization:
+          type: object
+          required: [name, slug, url]
+          properties:
+            name: { type: string }
+            slug: { type: string }
+            url: { type: string }
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        version: { type: [string, "null"] }
+        reason: { type: string }
+        postedAt: { type: string, format: date-time }
+
+    RemovePackageScoreResult:
+      type: object
+      required: [removed, package, organization]
+      properties:
+        removed:
+          type: boolean
+          enum: [true]
+        package: { $ref: "#/components/schemas/PackageScorePackageRef" }
+        organization:
+          type: object
+          required: [name, slug, url]
+          properties:
+            name: { type: string }
+            slug: { type: string }
+            url: { type: string }
 
     PublicRepoAdvisory:
       type: object

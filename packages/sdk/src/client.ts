@@ -11,6 +11,9 @@ export type PublicRepo = Schemas["PublicRepo"];
 export type PublicOrg = Schemas["PublicOrg"];
 export type PublicPerson = Schemas["PublicPerson"];
 export type PublicPackage = Schemas["PublicPackage"];
+export type ScorePackageRequest = Schemas["ScorePackageRequest"];
+export type PackageScoreResponse = Schemas["PackageScoreResponse"];
+export type RemovePackageScoreResult = Schemas["RemovePackageScoreResult"];
 type PublicRepoRef = paths["/public/repos/{host}/{owner}/{repo}"]["get"]["parameters"]["path"];
 type PublicOrgRef = paths["/public/orgs/{slug}"]["get"]["parameters"]["path"];
 type PublicPersonRef = paths["/public/people/{username}"]["get"]["parameters"]["path"];
@@ -363,6 +366,48 @@ export async function getTokenInfo(
 }
 
 /**
+ * Post or replace the token's organization score (1 to 5) on a public package.
+ * Accepts either a project or organization token with the `packages:score`
+ * scope; no project id is required. Call {@link getPublicPackage} first so the
+ * package page exists.
+ */
+export async function scorePackage(
+  options: Omit<ZkaoClientOptions, "projectId"> & ScorePackageRequest
+): Promise<PackageScoreResponse> {
+  const { token, baseUrl, fetch: fetchImpl, ...body } = options;
+  const http = createClient<paths>({
+    baseUrl: baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
+  return unwrap(await http.POST("/package-scores", { body })).score;
+}
+
+/**
+ * Remove the token's organization's current score on a public package.
+ * Accepts either a project or organization token with the `packages:score`
+ * scope whose creator is an owner or admin of the organization.
+ */
+export async function removePackageScore(
+  options: Omit<ZkaoClientOptions, "projectId"> & {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }
+): Promise<RemovePackageScoreResult> {
+  const { token, baseUrl, fetch: fetchImpl, registry, name } = options;
+  const http = createClient<paths>({
+    baseUrl: baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
+  return unwrap(
+    await http.DELETE("/package-scores", {
+      params: { query: { registry, name } },
+    })
+  );
+}
+
+/**
  * Typed client for one organization, for an organization token. It lists,
  * creates, and renames the organization's projects, and connects and moves
  * their repositories. Everything inside one project goes through
@@ -470,6 +515,26 @@ export class ZkaoOrganizationClient {
     );
     return unwrap(res);
   }
+
+  /** Post or replace this organization's public score for a package (`packages:score`). */
+  async scorePackage(
+    input: ScorePackageRequest
+  ): Promise<PackageScoreResponse> {
+    return unwrap(await this.http.POST("/package-scores", { body: input }))
+      .score;
+  }
+
+  /** Remove this organization's current public score for a package (`packages:score`). */
+  async removePackageScore(input: {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }): Promise<RemovePackageScoreResult> {
+    return unwrap(
+      await this.http.DELETE("/package-scores", {
+        params: { query: { registry: input.registry, name: input.name } },
+      })
+    );
+  }
 }
 
 export type ApiRequestMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -528,7 +593,9 @@ export class ZkaoClient {
       normalized.startsWith("/public/") ||
       normalized === "/token" ||
       normalized.startsWith("/token?") ||
-      normalized.startsWith("/token/");
+      normalized.startsWith("/token/") ||
+      normalized === "/package-scores" ||
+      normalized.startsWith("/package-scores?");
     const url = rootScoped
       ? `${base}${normalized}`
       : `${base}/projects/${encodeURIComponent(this.projectId)}${normalized}`;
@@ -573,6 +640,26 @@ export class ZkaoClient {
   /** The calling token, and the project and organization it belongs to. */
   async getTokenInfo(): Promise<TokenInfo> {
     return unwrap(await this.http.GET("/token"));
+  }
+
+  /** Post or replace the organization's public score for a package (`packages:score`). */
+  async scorePackage(
+    input: ScorePackageRequest
+  ): Promise<PackageScoreResponse> {
+    return unwrap(await this.http.POST("/package-scores", { body: input }))
+      .score;
+  }
+
+  /** Remove the organization's current public score for a package (`packages:score`). */
+  async removePackageScore(input: {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }): Promise<RemovePackageScoreResult> {
+    return unwrap(
+      await this.http.DELETE("/package-scores", {
+        params: { query: { registry: input.registry, name: input.name } },
+      })
+    );
   }
 
   // --- Repositories -------------------------------------------------------

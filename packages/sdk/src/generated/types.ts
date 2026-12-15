@@ -1050,6 +1050,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/package-scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post or replace an organization's score for a public package
+         * @description Requires a project or organization bearer token with scope `packages:score`. The token's creator must belong to the organization, and the organization must be listed on zkao public. Posting again replaces the organization's current score; earlier rows stay as history.
+         *
+         *     The package page must already exist on zkao. Call `GET /public/packages/{registry}/{name}` first to index it and read existing scores and maintainer stances. Missing and blocked packages both answer `404`.
+         */
+        post: operations["scorePackage"];
+        /**
+         * Remove an organization's current score for a public package
+         * @description Requires a project or organization bearer token with scope `packages:score`. The token's creator must be an owner or admin of the organization. Works even if the organization is currently unlisted so admins can clean up prior scores.
+         */
+        delete: operations["removePackageScore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/packages/{registry}/{name}": {
         parameters: {
             query?: never;
@@ -2167,6 +2193,51 @@ export interface components {
             reason: string;
             /** Format: date-time */
             postedAt: string;
+        };
+        ScorePackageRequest: {
+            /**
+             * @description The package's registry (lowercase or canonical spelling).
+             * @enum {string}
+             */
+            registry: "npm" | "crates.io" | "go" | "pypi" | "Go" | "PyPI";
+            /** @description The package's name as its registry writes it. */
+            name: string;
+            /** @description From 1 (avoid) to 5 (solid). */
+            score: number;
+            /** @description Why your organization gave this score. */
+            reason: string;
+            /** @description Optional package version assessed. */
+            version?: string | null;
+        };
+        PackageScorePackageRef: {
+            /** @enum {string} */
+            registry: "npm" | "crates.io" | "Go" | "PyPI";
+            name: string;
+            /** @description The package's public page on zkao. */
+            url: string;
+        };
+        PackageScoreResponse: {
+            package: components["schemas"]["PackageScorePackageRef"];
+            organization: {
+                name: string;
+                slug: string;
+                url: string;
+            };
+            score: number;
+            version: string | null;
+            reason: string;
+            /** Format: date-time */
+            postedAt: string;
+        };
+        RemovePackageScoreResult: {
+            /** @enum {boolean} */
+            removed: true;
+            package: components["schemas"]["PackageScorePackageRef"];
+            organization: {
+                name: string;
+                slug: string;
+                url: string;
+            };
         };
         PublicRepoAdvisory: {
             /** @description Readable identifier, e.g. `ADVISORY-ADV-2026-0045`. */
@@ -4291,6 +4362,67 @@ export interface operations {
                 };
             };
             404: components["responses"]["PublicProfileNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    scorePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScorePackageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        score: components["schemas"]["PackageScoreResponse"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["PublicPackageNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removePackageScore: {
+        parameters: {
+            query: {
+                /** @description The package's registry. */
+                registry: "npm" | "crates.io" | "go" | "pypi" | "Go" | "PyPI";
+                /** @description The package's name as its registry writes it. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovePackageScoreResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
         };
     };

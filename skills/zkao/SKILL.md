@@ -103,7 +103,7 @@ Never print the token back to the user or write it into files.
 
 - Send the token as `Authorization: Bearer <token>`. Header only, never in the URL.
 - A token carries a subset of scopes: `read`, `findings:write`, `guidance:write`,
-  `scans:launch`, `publish`, `automations:write`, `reports:write`. A `403` means the token lacks the
+  `scans:launch`, `publish`, `automations:write`, `reports:write`, `packages:score`. A `403` means the token lacks the
   scope for that action. Log in again, passing every scope you need to
   `--scope`.
 - A project token is bound to one project (and possibly a subset of its repos). Anything
@@ -173,6 +173,10 @@ zkao questions answer <questionId> [--option <label>] [--note "<text>"]
 zkao reports submit <repoId> --title "<text>" (--body "<text>" | --file <file|->) [--severity <level>] [--reporter-name <n>] [--reporter-email <e>] [--reporter-github <login>]
 zkao reports list [--status <status>]             # received reports, newest first, with intakeState
 zkao reports investigate <publicId>               # check its claims against the code; spends credits
+zkao public package <registry> <name>             # read a package's public scores & verification (no token)
+zkao packages get <registry> <name>               # alias for zkao public package
+zkao packages score <registry> <name> --score <1-5> --reason "<text>" [--package-version <v>]   # packages:score
+zkao packages unscore <registry> <name>           # remove org score (packages:score; org owner/admin)
 zkao billing balance                              # credits available for new scans
 zkao billing usage [--from <d>] [--to <d>]        # credit ledger, last 30 days by default
 zkao billing summary [--months <n>]               # credits spent/purchased per month
@@ -301,6 +305,28 @@ of their own. Put the question to the user, then send their
 answer with `zkao questions answer <questionId> --option <label> --note "<text>"`.
 The analysis reads it in its next session. A `409` means it was already
 answered or dismissed.
+
+**Check and score public packages**
+
+Package scoring on zkao public is agent-driven: scores are retrieved and posted
+through MCP or the `zkao` CLI, never from a web form.
+
+1. Read a package's scores, source verification, and maintainer stances first
+   with `zkao_package` (MCP) or `zkao public package <registry> <name>` (CLI,
+   no token needed; `registry` is `npm`, `crates.io`, `go`, or `pypi`). If zkao
+   is indexing the package for the first time, it returns `503 lookup_pending`
+   with `Retry-After` / `retryAfterSeconds`: wait that delay and retry.
+2. Before posting a score, show the user the proposed score (`1` avoid to `5`
+   solid), optional `--package-version`, and `--reason`, and get their explicit
+   approval. Remind them the score is published publicly under their
+   organization's name (the organization must be listed on zkao public) and
+   replaces any prior score from that organization.
+3. Post with `zkao_score_package` (MCP) or
+   `zkao packages score <registry> <name> --score <1-5> --reason "<why>" [--package-version <ver>]`
+   (needs the `packages:score` scope; works with either a project or
+   organization token). To remove an organization's current score, an owner or
+   admin's token can call `zkao_remove_package_score` or
+   `zkao packages unscore <registry> <name>`.
 
 **Import an external bug report**
 

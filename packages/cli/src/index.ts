@@ -21,6 +21,8 @@ import {
   getPublicPackage,
   type PublicPackageRegistry,
   getTokenInfo,
+  scorePackage,
+  removePackageScore,
 } from "@zksecurity/zkao-sdk";
 import {
   configPath,
@@ -469,19 +471,113 @@ const CLI_REGISTRIES = new Set<PublicPackageRegistry>([
   "pypi",
 ]);
 
+function parseCliPackageRef(
+  rawRegistry: string,
+  name: string
+): { registry: PublicPackageRegistry; name: string } {
+  const registry = rawRegistry.toLowerCase() as PublicPackageRegistry;
+  if (!CLI_REGISTRIES.has(registry)) {
+    fail(`Expected registry npm, crates.io, go, or pypi, got "${rawRegistry}".`);
+  }
+  const segments = name.split("/");
+  if (!name || segments.some((part) => !part || part === "." || part === "..")) {
+    fail(`Expected a valid package name, got "${name}".`);
+  }
+  return { registry, name };
+}
+
+async function runTokenOnly(
+  fn: (auth: { token: string; baseUrl?: string }) => Promise<unknown>
+): Promise<void> {
+  const cfg = globalConfig();
+  if (!cfg.token) {
+    fail("No API token. Run `zkao login --scope read packages:score`, pass --token, or set ZKAO_API_TOKEN.");
+  }
+  try {
+    out(await fn({ token: cfg.token, baseUrl: cfg.baseUrl }));
+  } catch (err) {
+    if (err instanceof ZkaoApiError) {
+      failApi(err);
+    }
+    throw err;
+  }
+}
+
 publicCmd
   .command("package <registry> <name>")
   .description("Show a package's public page (registry: npm, crates.io, go, pypi)")
   .action(async (rawRegistry: string, name: string) => {
-    const registry = rawRegistry.toLowerCase() as PublicPackageRegistry;
-    if (!CLI_REGISTRIES.has(registry)) {
-      fail(`Expected registry npm, crates.io, go, or pypi, got "${rawRegistry}".`);
+    const ref = parseCliPackageRef(rawRegistry, name);
+    try {
+      out(await getPublicPackage({ ...ref, baseUrl: globalConfig().baseUrl }));
+    } catch (err) {
+      if (err instanceof ZkaoApiError) {
+        failApi(err);
+      }
+      throw err;
     }
-    const segments = name.split("/");
-    if (!name || segments.some((part) => !part || part === "." || part === "..")) {
-      fail(`Expected a valid package name, got "${name}".`);
+  });
+
+const packagesCmd = program
+  .command("packages")
+  .description("Read public package pages and post or remove organization scores");
+
+packagesCmd
+  .command("get <registry> <name>")
+  .description("Show a package's public page without a token (registry: npm, crates.io, go, pypi)")
+  .action(async (rawRegistry: string, name: string) => {
+    const ref = parseCliPackageRef(rawRegistry, name);
+    try {
+      out(await getPublicPackage({ ...ref, baseUrl: globalConfig().baseUrl }));
+    } catch (err) {
+      if (err instanceof ZkaoApiError) {
+        failApi(err);
+      }
+      throw err;
     }
-    out(await getPublicPackage({ registry, name, baseUrl: globalConfig().baseUrl }));
+  });
+
+packagesCmd
+  .command("score <registry> <name>")
+  .description(
+    "Post or replace your listed organization's public score for a package (packages:score scope)"
+  )
+  .requiredOption("--score <1-5>", "integer score from 1 (avoid) to 5 (solid)")
+  .requiredOption("--reason <text>", "short explanation of your organization's assessment")
+  .option("--package-version <version>", "optional package version assessed")
+  .action(
+    async (
+      rawRegistry: string,
+      name: string,
+      opts: { score: string; reason: string; packageVersion?: string }
+    ) => {
+      const ref = parseCliPackageRef(rawRegistry, name);
+      const score = Number(opts.score);
+      if (!Number.isInteger(score) || score < 1 || score > 5) {
+        fail(`Expected --score to be an integer from 1 to 5, got "${opts.score}".`);
+      }
+      await runTokenOnly((auth) =>
+        scorePackage({
+          ...auth,
+          ...ref,
+          score,
+          reason: opts.reason,
+          ...(opts.packageVersion !== undefined
+            ? { version: opts.packageVersion }
+            : {}),
+        })
+      );
+    }
+  );
+
+packagesCmd
+  .command("unscore <registry> <name>")
+  .description(
+    "Remove your organization's current public score for a package (packages:score scope; org owner/admin)"
+  )
+  .action(async (rawRegistry: string, name: string) => {
+    const ref = parseCliPackageRef(rawRegistry, name);
+    await runTokenOnly((auth) => removePackageScore({ ...auth, ...ref }));
   });
 
 // --- repos ----------------------------------------------------------------
