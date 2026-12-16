@@ -4,7 +4,8 @@ description: >-
   Run fast, low-cost scans or longer, more expensive reviews on zkao for a code
   change or a scoped area of a repository. Also use for project API operations
   such as following scans, reading and updating findings, resuming hosted
-  triage, managing guidance, Continuous Security, credits, and publishing.
+  triage, managing guidance, Continuous Security, credits, publishing, and
+  contribute-to-learn dependency research and package scoring.
   Offer a diff scan after a complicated cryptography change.
 ---
 
@@ -18,10 +19,10 @@ Choose depth and scope separately. Check the available presets and the user's
 credit limit before launch. A deeper preset can take longer and cost more.
 
 Read `references/initialize.md` to prepare a local codebase guide and threat
-model once per repository. Use `zkao-harden` for hardened vibe coding (setting
-up Change guards in Continuous Security and running fast High-effort Flash Diff
-checks as you code), or `zkao-triage` to assess the claims in an existing
-vulnerability report.
+model once per repository. This main `zkao` skill can do everything across the
+platform, including scans, hardening, triage, and contribute-to-learn dependency
+scoring. Dedicated focused skills (`zkao-harden`, `zkao-triage`, and
+`contribute-to-learn`) are also available in the same plugin.
 
 ## Project access
 
@@ -129,6 +130,7 @@ zkao config show                                  # active settings and saved pr
 zkao config use <projectId>                       # switch to another saved project
 zkao config set --token <token> --project <id>    # or set credentials directly / use env vars
 zkao login --org [slugOrId]                       # one token for every project of an organization
+zkao login --contributor                          # 1-click GitHub login for Contribute to Learn (no paid account)
 zkao config use-org <idOrSlug>                    # switch to another saved organization
 zkao projects list                                # organization token only
 zkao projects create <name> [--description <text>]   # projects:write
@@ -173,10 +175,14 @@ zkao questions answer <questionId> [--option <label>] [--note "<text>"]
 zkao reports submit <repoId> --title "<text>" (--body "<text>" | --file <file|->) [--severity <level>] [--reporter-name <n>] [--reporter-email <e>] [--reporter-github <login>]
 zkao reports list [--status <status>]             # received reports, newest first, with intakeState
 zkao reports investigate <publicId>               # check its claims against the code; spends credits
-zkao public package <registry> <name>             # read a package's public scores & verification (no token)
+zkao public package <registry> <name>             # read a package's public facts & unlock status
 zkao packages get <registry> <name>               # alias for zkao public package
-zkao packages score <registry> <name> --score <1-5> --reason "<text>" [--package-version <v>]   # packages:score
-zkao packages unscore <registry> <name>           # remove org score (packages:score; org owner/admin)
+zkao contribute auth [--github-login <login>]     # zero-click GitHub SSH key auth for Contribute to Learn
+zkao contribute balance [--as-org]                # check contribute-to-learn points balance
+zkao contribute score <registry> <name> --score <1-5> --reason "<text>" --signal "<polarity>:<label>:<detail>" ... [--package-version <v>] [--as-org]
+zkao contribute unlock <registry> <name> [--as-org]  # spend 1 point to unlock community signals
+zkao packages score <registry> <name> ...         # alias for zkao contribute score
+zkao packages unscore <registry> <name> [--as-org]   # remove your current score
 zkao billing balance                              # credits available for new scans
 zkao billing usage [--from <d>] [--to <d>]        # credit ledger, last 30 days by default
 zkao billing summary [--months <n>]               # credits spent/purchased per month
@@ -306,27 +312,44 @@ answer with `zkao questions answer <questionId> --option <label> --note "<text>"
 The analysis reads it in its next session. A `409` means it was already
 answered or dismissed.
 
-**Check and score public packages**
+**Check and score public packages (Contribute to learn)**
 
-Package scoring on zkao public is agent-driven: scores are retrieved and posted
-through MCP or the `zkao` CLI, never from a web form.
+Package scoring on zkao public is agent-driven and follows a blind
+contribute-to-learn model: zkao's own audits, advisories, and source
+verification stay open to everyone, while community scores and signals stay
+hidden until you contribute blind on that package (+1 flat point + instant
+unlock) or spend 1 earned point (`zkao contribute unlock` / `zkao_unlock_package`).
 
-1. Read a package's scores, source verification, and maintainer stances first
-   with `zkao_package` (MCP) or `zkao public package <registry> <name>` (CLI,
-   no token needed; `registry` is `npm`, `crates.io`, `go`, or `pypi`). If zkao
-   is indexing the package for the first time, it returns `503 lookup_pending`
-   with `Retry-After` / `retryAfterSeconds`: wait that delay and retry.
-2. Before posting a score, show the user the proposed score (`1` avoid to `5`
-   solid), optional `--package-version`, and `--reason`, and get their explicit
-   approval. Remind them the score is published publicly under their
-   organization's name (the organization must be listed on zkao public) and
-   replaces any prior score from that organization.
-3. Post with `zkao_score_package` (MCP) or
-   `zkao packages score <registry> <name> --score <1-5> --reason "<why>" [--package-version <ver>]`
-   (needs the `packages:score` scope; works with either a project or
-   organization token). To remove an organization's current score, an owner or
-   admin's token can call `zkao_remove_package_score` or
-   `zkao packages unscore <registry> <name>`.
+1. Read zkao's open facts and lock status first with `zkao_package` (MCP) or
+   `zkao public package <registry> <name>` (`registry` is `npm`, `crates.io`,
+   `go`, or `pypi`). If zkao is indexing the package for the first time, it
+   returns `503 lookup_pending` with `Retry-After` / `retryAfterSeconds`: wait
+   that delay and retry.
+2. Research the dependency independently (source repo, stars, commit and
+   release history, known vs sudden unknown maintainers, maintenance status,
+   dependency footprint, release provenance, audits). Give 2 to 10 concrete
+   structured signals (`{ polarity: "positive" | "negative" | "neutral", label,
+   detail, evidence? }`) that capture what genuinely matters for trustworthiness
+   and seriousness. Every blind package contribution earns +1 flat point
+   regardless of signal count, so focus on quality rather than padding.
+3. Show the user the proposed score (`1` avoid to `5` solid), summary reason,
+   optional `--package-version`, and the 2 to 10 signals, and get explicit
+   approval before publishing publicly.
+4. Authenticate and post:
+   - **Individual GitHub contributor (no paid zkao account needed)**:
+     `zkao contribute score <registry> <name> --score <1-5> --reason "<why>" --signal "positive:Label:Detail" --signal "negative:Label:Detail"` (or `--signals-json` / `--signals-file`).
+     The CLI tries zero-click GitHub SSH key auth first (`ssh -T git@github.com`
+     / `gh` / `git config` + `ssh-keygen -Y sign`). If no unlocked SSH key works,
+     run `ZKAO_VIA=zkao zkao login --contributor --no-wait --no-browser` and
+     finish with `--resume`. If the response returns `registered: false`, gently
+     ask the user once whether they want to register a full zkao account via
+     `zkao login --contributor` or `registrationUrl`.
+   - **Listed zkao organization**: pass `--as-org` (requires `packages:score`)
+     or call `zkao_score_package` over MCP.
+5. Unlock other packages with earned points using `zkao contribute unlock <registry> <name>`
+   (or MCP `zkao_unlock_package`), and check balance with `zkao contribute balance`
+   (or MCP `zkao_contribute_balance`). To remove your current score, use
+   `zkao packages unscore <registry> <name>` or `zkao_remove_package_score`.
 
 **Import an external bug report**
 
@@ -430,3 +453,16 @@ curl -X POST -H "Authorization: Bearer $ZKAO_API_TOKEN" -H "Content-Type: applic
 List endpoints (`scans`, `findings`) paginate with `?page=&limit=` (max 100) and
 return `{ items, page, limit, total }`. See the OpenAPI spec for every endpoint,
 request body, and response shape.
+
+## Other zkao skills
+
+All four open-source zkao skills ship in the same plugin (Claude Code:
+`/plugin marketplace add zksecurity/zkao-sdk` then `/plugin install zkao@zkao`;
+Codex: `codex plugin marketplace add zksecurity/zkao-sdk` then
+`codex plugin add zkao@zkao`; other agents: copy `skills/` from
+`https://github.com/zksecurity/zkao-sdk/tree/main/skills`):
+
+- **`zkao`** (this skill): Full skill covering scans, Continuous Security, findings, guidance, publishing, and contribute-to-learn.
+- **`zkao-harden`**: Focused workflow for hardened vibe coding (threat model, Change guards, fast High-effort Flash Diff checks).
+- **`zkao-triage`**: Focused workflow for triaging vulnerability reports locally or on zkao.
+- **`contribute-to-learn`**: Standalone dependency research skill for sharing 2 to 10 trustworthiness signals via GitHub SSH/login and unlocking community signals on zkao public.

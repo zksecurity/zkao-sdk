@@ -19,13 +19,17 @@ import {
   getPublicOrg,
   getPublicPerson,
   getPublicPackage,
+  type PackageSignal,
   type PublicPackageRegistry,
   getTokenInfo,
   scorePackage,
+  unlockPackageScores,
+  getContributeBalance,
   removePackageScore,
 } from "@zksecurity/zkao-sdk";
 import {
   configPath,
+  readContributorCredentials,
   resolveConfig,
   resolveOrganizationConfig,
   saveOrganizationCredentials,
@@ -36,6 +40,12 @@ import {
   useProject,
   writeConfig,
 } from "./config";
+import {
+  authenticateContributorWithSsh,
+  loginContributorDevice,
+  resolveOrAutoAuthContributor,
+  resumeContributorDevice,
+} from "./contribute-auth";
 import {
   DEFAULT_LOGIN_SCOPES,
   ORGANIZATION_LOGIN_SCOPES,
@@ -219,6 +229,10 @@ program
     "ask for one token that reaches every project of an organization; a slug or id preselects it"
   )
   .option(
+    "--contributor",
+    "sign in with GitHub for Contribute to Learn (no paid account or waitlist approval needed)"
+  )
+  .option(
     "--timeout <seconds>",
     "with --resume, wait up to this long for approval (default: poll once)",
     toInt
@@ -231,16 +245,36 @@ program
       timeout?: number;
       scope?: string[];
       org?: true | string;
+      contributor?: boolean;
     }) => {
-      if (opts.resume) {
-        await resumeLogin({ timeout: opts.timeout });
-        return;
-      }
       const g = program.opts<{
         token?: string;
         project?: string;
         baseUrl?: string;
       }>();
+      if (opts.contributor) {
+        try {
+          if (opts.resume) {
+            await resumeContributorDevice({
+              timeoutMs: opts.timeout ? opts.timeout * 1000 : undefined,
+            });
+            return;
+          }
+          await loginContributorDevice({
+            baseUrl: g.baseUrl,
+            noBrowser: opts.browser === false,
+            wait: opts.wait !== false,
+            timeoutMs: opts.timeout ? opts.timeout * 1000 : undefined,
+          });
+          return;
+        } catch (err) {
+          fail(err instanceof Error ? err.message : String(err));
+        }
+      }
+      if (opts.resume) {
+        await resumeLogin({ timeout: opts.timeout });
+        return;
+      }
       await login({
         token: g.token,
         project: g.project,
@@ -503,13 +537,162 @@ async function runTokenOnly(
   }
 }
 
+function collectOption(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
+function parseSignalFlag(raw: string): PackageSignal {
+  // Format: "<polarity>:<label>:<detail>" or "<polarity>:<label>:<detail>|<evidence>"
+  const firstColon = raw.indexOf(":");
+  const secondColon = firstColon >= 0 ? raw.indexOf(":", firstColon + 1) : -1;
+  if (firstColon < 0 || secondColon < 0) {
+    fail(
+      `Invalid --signal "${raw}". Expected "<positive|negative|neutral>:<label>:<detail>" (optional "|<evidence>").`
+    );
+  }
+  const polarity = raw.slice(0, firstColon).trim().toLowerCase();
+  if (polarity !== "positive" && polarity !== "negative" && polarity !== "neutral") {
+    fail(
+      `Invalid signal polarity "${polarity}" in "${raw}". Expected positive, negative, or neutral.`
+    );
+  }
+  const label = raw.slice(firstColon + 1, secondColon).trim();
+  const rest = raw.slice(secondColon + 1);
+  const pipeIndex = rest.indexOf("|");
+  const detail = (pipeIndex >= 0 ? rest.slice(0, pipeIndex) : rest).trim();
+  const evidence = pipeIndex >= 0 ? rest.slice(pipeIndex + 1).trim() || null : null;
+  if (!label || !detail) {
+    fail(`Signal "${raw}" must include both a label and detail.`);
+  }
+  return {
+    polarity,
+    label,
+    detail,
+    ...(evidence ? { evidence } : {}),
+  };
+}
+
+function parseCliSignals(opts: {
+  signal?: string[];
+  signalsJson?: string;
+  signalsFile?: string;
+}): PackageSignal[] {
+  let signals: PackageSignal[] = [];
+  if (opts.signalsJson || opts.signalsFile) {
+    const text = opts.signalsFile
+      ? opts.signalsFile === "-"
+        ? readFileSync(0, "utf8")
+        : readFileSync(opts.signalsFile, "utf8")
+      : (opts.signalsJson ?? "");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      fail("Signals JSON must be valid JSON array.");
+    }
+    if (!Array.isArray(parsed)) {
+      fail("Signals JSON must be an array of { polarity, label, detail, evidence? }.");
+    }
+    signals = parsed as PackageSignal[];
+  }
+  if (opts.signal && opts.signal.length > 0) {
+    signals = [...signals, ...opts.signal.map(parseSignalFlag)];
+  }
+  if (signals.length < 2 || signals.length > 10) {
+    fail(
+      `Provide 2 to 10 signals per package (got ${signals.length}). Use repeatable --signal "positive:Label:Detail" or --signals-json / --signals-file.`
+    );
+  }
+  return signals;
+}
+
+function optionalPackageReadToken(): { token?: string; baseUrl?: string } {
+  const cfg = globalConfig();
+  const contrib = readContributorCredentials(cfg.baseUrl);
+  const token =
+    program.opts<{ token?: string }>().token ??
+    process.env.ZKAO_API_TOKEN ??
+    contrib?.token ??
+    cfg.token;
+  return { ...(token ? { token } : {}), baseUrl: cfg.baseUrl };
+}
+
+async function ensurePackageIndexed(
+  ref: { registry: PublicPackageRegistry; name: string },
+  auth: { token?: string; baseUrl?: string }
+): Promise<void> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      await getPublicPackage({ ...ref, ...auth });
+      return;
+    } catch (err) {
+      if (err instanceof ZkaoApiError && err.code === "lookup_pending") {
+        const waitMs = Math.min(Math.max(err.retryAfterMs ?? 3000, 1000), 10_000);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+function maybePrintRegistrationNudge(input: {
+  registered?: boolean;
+  registrationUrl?: string | null;
+  githubLogin?: string;
+}): void {
+  if (input.registered === false) {
+    const handle = input.githubLogin ? ` (@${input.githubLogin})` : "";
+    const urlPart = input.registrationUrl ? ` or open ${input.registrationUrl}` : "";
+    console.error(
+      `zkao: saved under your GitHub identity${handle}. Want to register a full zkao account to keep your profile on the web and access hosted scans? Run \`zkao login --contributor\`${urlPart}.`
+    );
+  }
+}
+
+async function resolveContributeCommandAuth(opts: {
+  asOrg?: boolean;
+  githubLogin?: string;
+  key?: string;
+}): Promise<{ token: string; baseUrl?: string }> {
+  const cfg = globalConfig();
+  const explicitToken =
+    program.opts<{ token?: string }>().token ?? process.env.ZKAO_API_TOKEN;
+  if (opts.asOrg) {
+    if (!cfg.token) {
+      fail(
+        "No organization/project API token. Run `zkao login --scope read packages:score`, pass --token, or omit --as-org to use your GitHub account."
+      );
+    }
+    return { token: cfg.token, baseUrl: cfg.baseUrl };
+  }
+  try {
+    const resolved = await resolveOrAutoAuthContributor({
+      explicitToken,
+      baseUrl: cfg.baseUrl,
+      githubLogin: opts.githubLogin,
+      keyPath: opts.key,
+    });
+    if (resolved.autoAuthNotice) {
+      console.error(`zkao: ${resolved.autoAuthNotice}`);
+    }
+    return { token: resolved.token, baseUrl: resolved.baseUrl };
+  } catch (err) {
+    // Fall back to a saved project/org token if one exists and SSH auth wasn't available.
+    if (cfg.token) {
+      return { token: cfg.token, baseUrl: cfg.baseUrl };
+    }
+    fail(err instanceof Error ? err.message : String(err));
+  }
+}
+
 publicCmd
   .command("package <registry> <name>")
   .description("Show a package's public page (registry: npm, crates.io, go, pypi)")
   .action(async (rawRegistry: string, name: string) => {
     const ref = parseCliPackageRef(rawRegistry, name);
     try {
-      out(await getPublicPackage({ ...ref, baseUrl: globalConfig().baseUrl }));
+      out(await getPublicPackage({ ...ref, ...optionalPackageReadToken() }));
     } catch (err) {
       if (err instanceof ZkaoApiError) {
         failApi(err);
@@ -520,15 +703,15 @@ publicCmd
 
 const packagesCmd = program
   .command("packages")
-  .description("Read public package pages and post or remove organization scores");
+  .description("Read public package pages and contribute or unlock community signals");
 
 packagesCmd
   .command("get <registry> <name>")
-  .description("Show a package's public page without a token (registry: npm, crates.io, go, pypi)")
+  .description("Show a package's public page (uses saved contributor/API token when present)")
   .action(async (rawRegistry: string, name: string) => {
     const ref = parseCliPackageRef(rawRegistry, name);
     try {
-      out(await getPublicPackage({ ...ref, baseUrl: globalConfig().baseUrl }));
+      out(await getPublicPackage({ ...ref, ...optionalPackageReadToken() }));
     } catch (err) {
       if (err instanceof ZkaoApiError) {
         failApi(err);
@@ -540,45 +723,246 @@ packagesCmd
 packagesCmd
   .command("score <registry> <name>")
   .description(
-    "Post or replace your listed organization's public score for a package (packages:score scope)"
+    "Contribute a score (1-5) and 2-10 structured signals for a package (alias of `zkao contribute score`)"
   )
   .requiredOption("--score <1-5>", "integer score from 1 (avoid) to 5 (solid)")
-  .requiredOption("--reason <text>", "short explanation of your organization's assessment")
+  .requiredOption("--reason <text>", "short explanation of your assessment")
+  .option(
+    "--signal <polarity:label:detail[|evidence]>",
+    "structured trustworthiness signal (repeat 2 to 10 times)",
+    collectOption,
+    []
+  )
+  .option("--signals-json <json>", "JSON array of 2 to 10 signal objects")
+  .option("--signals-file <file|->", "read signals JSON array from file or stdin (-)")
   .option("--package-version <version>", "optional package version assessed")
+  .option("--as-org", "post under your listed zkao organization token instead of GitHub")
+  .option("--github-login <login>", "GitHub username for zero-click SSH auth")
+  .option("--key <path>", "SSH private key path for SSH auth")
   .action(
     async (
       rawRegistry: string,
       name: string,
-      opts: { score: string; reason: string; packageVersion?: string }
+      opts: {
+        score: string;
+        reason: string;
+        signal?: string[];
+        signalsJson?: string;
+        signalsFile?: string;
+        packageVersion?: string;
+        asOrg?: boolean;
+        githubLogin?: string;
+        key?: string;
+      }
     ) => {
       const ref = parseCliPackageRef(rawRegistry, name);
       const score = Number(opts.score);
       if (!Number.isInteger(score) || score < 1 || score > 5) {
         fail(`Expected --score to be an integer from 1 to 5, got "${opts.score}".`);
       }
-      await runTokenOnly((auth) =>
-        scorePackage({
+      const signals = parseCliSignals(opts);
+      const auth = await resolveContributeCommandAuth(opts);
+      try {
+        await ensurePackageIndexed(ref, auth);
+        const result = await scorePackage({
           ...auth,
           ...ref,
           score,
           reason: opts.reason,
+          signals,
           ...(opts.packageVersion !== undefined
             ? { version: opts.packageVersion }
             : {}),
-        })
-      );
+        });
+        maybePrintRegistrationNudge({
+          registered: result.registered,
+          registrationUrl: result.registrationUrl,
+          githubLogin:
+            result.score.contributor.kind === "github"
+              ? result.score.contributor.login
+              : undefined,
+        });
+        out(result);
+      } catch (err) {
+        if (err instanceof ZkaoApiError) {
+          failApi(err);
+        }
+        throw err;
+      }
     }
   );
 
 packagesCmd
   .command("unscore <registry> <name>")
-  .description(
-    "Remove your organization's current public score for a package (packages:score scope; org owner/admin)"
-  )
-  .action(async (rawRegistry: string, name: string) => {
+  .description("Remove your current public score for a package")
+  .option("--as-org", "remove your organization's score instead of your GitHub score")
+  .action(async (rawRegistry: string, name: string, opts: { asOrg?: boolean }) => {
     const ref = parseCliPackageRef(rawRegistry, name);
-    await runTokenOnly((auth) => removePackageScore({ ...auth, ...ref }));
+    const auth = await resolveContributeCommandAuth(opts);
+    try {
+      out(await removePackageScore({ ...auth, ...ref }));
+    } catch (err) {
+      if (err instanceof ZkaoApiError) {
+        failApi(err);
+      }
+      throw err;
+    }
   });
+
+// --- contribute (Contribute to Learn) -------------------------------------
+
+const contributeCmd = program
+  .command("contribute")
+  .description("Contribute dependency trustworthiness signals and unlock community signals");
+
+contributeCmd
+  .command("auth")
+  .description("Authenticate for Contribute to Learn with your local GitHub SSH key")
+  .option("--github-login <login>", "GitHub username (auto-detected via ssh/gh/git if omitted)")
+  .option("--key <path>", "SSH private key path (prefers ssh-agent keys if omitted)")
+  .action(async (opts: { githubLogin?: string; key?: string }) => {
+    const cfg = globalConfig();
+    const res = await authenticateContributorWithSsh({
+      baseUrl: cfg.baseUrl,
+      githubLogin: opts.githubLogin,
+      keyPath: opts.key,
+    });
+    if (!res.ok) {
+      fail(res.reason);
+    }
+    maybePrintRegistrationNudge({
+      registered: res.auth.contributor.registered,
+      registrationUrl: res.auth.registrationUrl,
+      githubLogin: res.auth.contributor.githubLogin,
+    });
+    out({
+      contributor: res.auth.contributor,
+      pointsBalance: res.auth.pointsBalance,
+      expiresAt: res.auth.expiresAt,
+      registrationUrl: res.auth.registrationUrl,
+    });
+  });
+
+contributeCmd
+  .command("balance")
+  .description("Show your contribute-to-learn points balance and contribution counts")
+  .option("--as-org", "check your organization's points balance instead of GitHub")
+  .option("--github-login <login>", "GitHub username for zero-click SSH auth")
+  .action(async (opts: { asOrg?: boolean; githubLogin?: string }) => {
+    const auth = await resolveContributeCommandAuth(opts);
+    try {
+      const result = await getContributeBalance(auth);
+      maybePrintRegistrationNudge({
+        registered: result.registered,
+        registrationUrl: result.registrationUrl,
+        githubLogin:
+          result.actor.kind === "github" ? result.actor.login : undefined,
+      });
+      out(result);
+    } catch (err) {
+      if (err instanceof ZkaoApiError) {
+        failApi(err);
+      }
+      throw err;
+    }
+  });
+
+contributeCmd
+  .command("score <registry> <name>")
+  .description(
+    "Contribute a score (1-5) and 2-10 structured signals (+1 flat point + instant unlock)"
+  )
+  .requiredOption("--score <1-5>", "integer score from 1 (avoid) to 5 (solid)")
+  .requiredOption("--reason <text>", "short summary of your assessment")
+  .option(
+    "--signal <polarity:label:detail[|evidence]>",
+    "structured trustworthiness signal (repeat 2 to 10 times)",
+    collectOption,
+    []
+  )
+  .option("--signals-json <json>", "JSON array of 2 to 10 signal objects")
+  .option("--signals-file <file|->", "read signals JSON array from file or stdin (-)")
+  .option("--package-version <version>", "optional package version assessed")
+  .option("--as-org", "post under your listed zkao organization token instead of GitHub")
+  .option("--github-login <login>", "GitHub username for zero-click SSH auth")
+  .option("--key <path>", "SSH private key path for SSH auth")
+  .action(
+    async (
+      rawRegistry: string,
+      name: string,
+      opts: {
+        score: string;
+        reason: string;
+        signal?: string[];
+        signalsJson?: string;
+        signalsFile?: string;
+        packageVersion?: string;
+        asOrg?: boolean;
+        githubLogin?: string;
+        key?: string;
+      }
+    ) => {
+      const ref = parseCliPackageRef(rawRegistry, name);
+      const score = Number(opts.score);
+      if (!Number.isInteger(score) || score < 1 || score > 5) {
+        fail(`Expected --score to be an integer from 1 to 5, got "${opts.score}".`);
+      }
+      const signals = parseCliSignals(opts);
+      const auth = await resolveContributeCommandAuth(opts);
+      try {
+        await ensurePackageIndexed(ref, auth);
+        const result = await scorePackage({
+          ...auth,
+          ...ref,
+          score,
+          reason: opts.reason,
+          signals,
+          ...(opts.packageVersion !== undefined
+            ? { version: opts.packageVersion }
+            : {}),
+        });
+        maybePrintRegistrationNudge({
+          registered: result.registered,
+          registrationUrl: result.registrationUrl,
+          githubLogin:
+            result.score.contributor.kind === "github"
+              ? result.score.contributor.login
+              : undefined,
+        });
+        out(result);
+      } catch (err) {
+        if (err instanceof ZkaoApiError) {
+          failApi(err);
+        }
+        throw err;
+      }
+    }
+  );
+
+contributeCmd
+  .command("unlock <registry> <name>")
+  .description("Spend 1 earned point to unlock community signals for a package")
+  .option("--as-org", "spend from your organization's points balance instead of GitHub")
+  .option("--github-login <login>", "GitHub username for zero-click SSH auth")
+  .action(
+    async (
+      rawRegistry: string,
+      name: string,
+      opts: { asOrg?: boolean; githubLogin?: string }
+    ) => {
+      const ref = parseCliPackageRef(rawRegistry, name);
+      const auth = await resolveContributeCommandAuth(opts);
+      try {
+        await ensurePackageIndexed(ref, auth);
+        out(await unlockPackageScores({ ...auth, ...ref }));
+      } catch (err) {
+        if (err instanceof ZkaoApiError) {
+          failApi(err);
+        }
+        throw err;
+      }
+    }
+  );
 
 // --- repos ----------------------------------------------------------------
 

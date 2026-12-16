@@ -1,6 +1,6 @@
 {
   "name": "zkao",
-  "description": "Hardened vibe coding with Change guards and fast diff checks, full zkao scans, and vulnerability triage.",
+  "description": "Hardened vibe coding with Change guards and fast diff checks, full zkao scans, vulnerability triage, and contribute to learn for dependencies.",
   "version": "0.8.0",
   "author": { "name": "zkSecurity" }
 }

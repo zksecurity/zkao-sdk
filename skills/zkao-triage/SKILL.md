@@ -24,3 +24,16 @@ Lead with a verdict for each claim and cite the decisive file, symbol, or test a
 - **Needs information** when a missing fact could reverse the verdict. Ask for that fact. An absent test or a failed attempt to observe the behavior leaves the question open.
 
 Return the assessment privately by default. If the user requests a zkao update, use the scan skill for finding comments, verdict overrides, and resolution changes. Local triage itself requires no account, submission, or paid scan. If that update needs a login, set `ZKAO_VIA=zkao-triage` on the login command.
+
+## Other zkao skills
+
+All four open-source zkao skills ship in the same plugin (Claude Code:
+`/plugin marketplace add zksecurity/zkao-sdk` then `/plugin install zkao@zkao`;
+Codex: `codex plugin marketplace add zksecurity/zkao-sdk` then
+`codex plugin add zkao@zkao`; other agents: copy `skills/` from
+`https://github.com/zksecurity/zkao-sdk/tree/main/skills`):
+
+- **`zkao`**: Full zkao skill that can do everything (diff and whole-repo scans, findings updates, Continuous Security, publishing, and contribute-to-learn).
+- **`zkao-harden`**: Hardened vibe coding with threat modeling, Change guards, and fast High-effort Flash Diff checks.
+- **`zkao-triage`** (this skill): Triage vulnerability reports against code and intent.
+- **`contribute-to-learn`**: Research dependencies, share 2 to 10 trustworthiness signals via GitHub SSH/login (no paid account), and unlock community signals on zkao public.

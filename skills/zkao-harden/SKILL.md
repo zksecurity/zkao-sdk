@@ -67,6 +67,15 @@ billing, crypto, parsing, state transitions, or external input handling):
    `zkao findings details --scan <scanId>`, fix real bugs, record dispositions
    when requested, and re-check the updated commit if authorized.
 
-For deeper whole-repo or subsystem audits (`builtin:Max`), full Continuous
-Security controls, or billing and publishing, use the `zkao` skill. For
-checking an outside vulnerability report, use `zkao-triage`.
+## Other zkao skills
+
+All four open-source zkao skills ship in the same plugin (Claude Code:
+`/plugin marketplace add zksecurity/zkao-sdk` then `/plugin install zkao@zkao`;
+Codex: `codex plugin marketplace add zksecurity/zkao-sdk` then
+`codex plugin add zkao@zkao`; other agents: copy `skills/` from
+`https://github.com/zksecurity/zkao-sdk/tree/main/skills`):
+
+- **`zkao`**: Full zkao skill that can do everything (whole-repo/subsystem `builtin:Max` audits, Continuous Security controls, billing, publishing, and contribute-to-learn).
+- **`zkao-harden`** (this skill): Hardened vibe coding with threat modeling, Change guards, and fast High-effort Flash Diff checks.
+- **`zkao-triage`**: Triage outside or local vulnerability reports against code and intent.
+- **`contribute-to-learn`**: Research dependencies, share 2 to 10 trustworthiness signals via GitHub SSH/login (no paid account), and unlock community signals on zkao public.

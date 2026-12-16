@@ -11,9 +11,16 @@ export type PublicRepo = Schemas["PublicRepo"];
 export type PublicOrg = Schemas["PublicOrg"];
 export type PublicPerson = Schemas["PublicPerson"];
 export type PublicPackage = Schemas["PublicPackage"];
+export type PackageSignal = Schemas["PackageSignal"];
 export type ScorePackageRequest = Schemas["ScorePackageRequest"];
 export type PackageScoreResponse = Schemas["PackageScoreResponse"];
+export type ScorePackageResult =
+  paths["/package-scores"]["post"]["responses"][200]["content"]["application/json"];
 export type RemovePackageScoreResult = Schemas["RemovePackageScoreResult"];
+export type ContributeSshChallenge = Schemas["ContributeSshChallenge"];
+export type ContributeSshAuthResponse = Schemas["ContributeSshAuthResponse"];
+export type ContributeBalance = Schemas["ContributeBalance"];
+export type UnlockPackageScoresResult = Schemas["UnlockPackageScoresResult"];
 type PublicRepoRef = paths["/public/repos/{host}/{owner}/{repo}"]["get"]["parameters"]["path"];
 type PublicOrgRef = paths["/public/orgs/{slug}"]["get"]["parameters"]["path"];
 type PublicPersonRef = paths["/public/people/{username}"]["get"]["parameters"]["path"];
@@ -335,9 +342,10 @@ const PUBLIC_PACKAGE_REGISTRIES = new Set<string>([
 ]);
 
 export async function getPublicPackage(
-  options: PublicPackageRef & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+  options: PublicPackageRef &
+    Pick<ZkaoClientOptions, "baseUrl" | "fetch"> & { token?: string }
 ): Promise<PublicPackage> {
-  const { registry, name } = options;
+  const { registry, name, token } = options;
   if (!PUBLIC_PACKAGE_REGISTRIES.has(registry)) {
     throw new Error(`Unsupported package registry "${registry}". Expected npm, crates.io, go, or pypi.`);
   }
@@ -345,7 +353,13 @@ export async function getPublicPackage(
   if (!name || segments.some((part) => !part || part === "." || part === "..")) {
     throw new Error("Expected a valid package name.");
   }
-  const http = createPublicClient(options);
+  const http = token
+    ? createClient<paths>({
+        baseUrl: options.baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+        headers: { Authorization: `Bearer ${token}` },
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      })
+    : createPublicClient(options);
   const result = await http.GET("/public/packages/{registry}/{name}", {
     params: { path: { registry, name } },
   });
@@ -370,21 +384,83 @@ export async function getTokenInfo(
 }
 
 /**
- * Post or replace the token's organization score (1 to 5) on a public package.
- * Accepts either a project or organization token with the `packages:score`
- * scope; no project id is required. Call {@link getPublicPackage} first so the
- * package page exists.
+ * Contribute a score (1 to 5) and 2 to 10 structured trustworthiness signals
+ * for a public package. Accepts a personal `zkao_contrib_...` token or a
+ * project/organization token with the `packages:score` scope.
  */
 export async function scorePackage(
   options: Omit<ZkaoClientOptions, "projectId"> & ScorePackageRequest
-): Promise<PackageScoreResponse> {
+): Promise<ScorePackageResult> {
   const { token, baseUrl, fetch: fetchImpl, ...body } = options;
   const http = createClient<paths>({
     baseUrl: baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
     headers: { Authorization: `Bearer ${token}` },
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   });
-  return unwrap(await http.POST("/package-scores", { body })).score;
+  return unwrap(await http.POST("/package-scores", { body }));
+}
+
+/** Spend 1 earned point to unlock community signals for a public package. */
+export async function unlockPackageScores(
+  options: Omit<ZkaoClientOptions, "projectId"> & {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }
+): Promise<UnlockPackageScoresResult> {
+  const { token, baseUrl, fetch: fetchImpl, registry, name } = options;
+  const http = createClient<paths>({
+    baseUrl: baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
+  return unwrap(
+    await http.POST("/package-scores/unlock", { body: { registry, name } })
+  );
+}
+
+/** Read contribute-to-learn points balance and registration status. */
+export async function getContributeBalance(
+  options: Omit<ZkaoClientOptions, "projectId">
+): Promise<ContributeBalance> {
+  const { token, baseUrl, fetch: fetchImpl } = options;
+  const http = createClient<paths>({
+    baseUrl: baseUrl ?? resolveBaseUrlFromEnv() ?? DEFAULT_BASE_URL,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
+  return unwrap(await http.GET("/contribute/balance"));
+}
+
+/** Issue a single-use SSH auth challenge bound to a GitHub username. */
+export async function createContributeSshChallenge(
+  options: { githubLogin: string } & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<ContributeSshChallenge> {
+  const http = createPublicClient(options);
+  return unwrap(
+    await http.POST("/public/contribute/challenge", {
+      body: { githubLogin: options.githubLogin },
+    })
+  );
+}
+
+/** Exchange an SSHSIG-signed challenge for a personal `zkao_contrib_...` bearer token. */
+export async function exchangeContributeSshAuth(
+  options: {
+    payload: string;
+    signature: string;
+    label?: string;
+  } & Pick<ZkaoClientOptions, "baseUrl" | "fetch">
+): Promise<ContributeSshAuthResponse> {
+  const http = createPublicClient(options);
+  return unwrap(
+    await http.POST("/public/contribute/auth/ssh", {
+      body: {
+        payload: options.payload,
+        signature: options.signature,
+        ...(options.label ? { label: options.label } : {}),
+      },
+    })
+  );
 }
 
 /**
@@ -520,12 +596,26 @@ export class ZkaoOrganizationClient {
     return unwrap(res);
   }
 
-  /** Post or replace this organization's public score for a package (`packages:score`). */
+  /** Contribute this organization's public score and signals for a package (`packages:score`). */
   async scorePackage(
     input: ScorePackageRequest
-  ): Promise<PackageScoreResponse> {
-    return unwrap(await this.http.POST("/package-scores", { body: input }))
-      .score;
+  ): Promise<ScorePackageResult> {
+    return unwrap(await this.http.POST("/package-scores", { body: input }));
+  }
+
+  /** Spend 1 point to unlock community signals for a public package. */
+  async unlockPackageScores(input: {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }): Promise<UnlockPackageScoresResult> {
+    return unwrap(
+      await this.http.POST("/package-scores/unlock", { body: input })
+    );
+  }
+
+  /** Read this organization's contribute-to-learn points balance. */
+  async getContributeBalance(): Promise<ContributeBalance> {
+    return unwrap(await this.http.GET("/contribute/balance"));
   }
 
   /** Remove this organization's current public score for a package (`packages:score`). */
@@ -646,12 +736,26 @@ export class ZkaoClient {
     return unwrap(await this.http.GET("/token"));
   }
 
-  /** Post or replace the organization's public score for a package (`packages:score`). */
+  /** Contribute the organization's public score and signals for a package (`packages:score`). */
   async scorePackage(
     input: ScorePackageRequest
-  ): Promise<PackageScoreResponse> {
-    return unwrap(await this.http.POST("/package-scores", { body: input }))
-      .score;
+  ): Promise<ScorePackageResult> {
+    return unwrap(await this.http.POST("/package-scores", { body: input }));
+  }
+
+  /** Spend 1 point to unlock community signals for a public package. */
+  async unlockPackageScores(input: {
+    registry: ScorePackageRequest["registry"];
+    name: string;
+  }): Promise<UnlockPackageScoresResult> {
+    return unwrap(
+      await this.http.POST("/package-scores/unlock", { body: input })
+    );
+  }
+
+  /** Read the organization's contribute-to-learn points balance. */
+  async getContributeBalance(): Promise<ContributeBalance> {
+    return unwrap(await this.http.GET("/contribute/balance"));
   }
 
   /** Remove the organization's current public score for a package (`packages:score`). */

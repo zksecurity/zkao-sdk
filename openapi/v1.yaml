@@ -2054,22 +2054,151 @@ paths:
         "404": { $ref: "#/components/responses/PublicProfileNotFound" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /public/contribute/challenge:
+    post:
+      tags: [Public]
+      operationId: createContributeSshChallenge
+      summary: Issue a single-use SSH authentication challenge for Contribute to Learn
+      description: >-
+        Unauthenticated. Returns a 5-minute single-use nonce bound to the given
+        GitHub login and origin. Sign the JSON authentication payload with
+        `ssh-keygen -Y sign -n zkao.io/contribute/v1` and submit it to
+        `POST /public/contribute/auth/ssh`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [githubLogin]
+              properties:
+                githubLogin:
+                  type: string
+                  description: GitHub username whose public SSH keys will verify the signature.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContributeSshChallenge" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /public/contribute/auth/ssh:
+    post:
+      tags: [Public]
+      operationId: exchangeContributeSshAuth
+      summary: Exchange a GitHub SSH-signed challenge for a Contribute to Learn bearer token
+      description: >-
+        Unauthenticated. Verifies the OpenSSH `SSHSIG` signature against the
+        GitHub user's public authentication and signing keys, links or creates a
+        `PublicContributor` account by immutable GitHub user id, and returns a
+        `zkao_contrib_...` token scoped strictly to public contribute-to-learn
+        endpoints.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payload, signature]
+              properties:
+                payload:
+                  type: string
+                  description: Exact UTF-8 JSON string that was signed with ssh-keygen -Y sign.
+                signature:
+                  type: string
+                  description: ASCII-armored OpenSSH SSHSIG signature block.
+                label:
+                  type: string
+                  description: Optional label for the issued contributor token.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContributeSshAuthResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /contribute/balance:
+    get:
+      tags: [Public]
+      operationId: getContributeBalance
+      summary: Get contribute-to-learn points balance and registration state
+      description: >-
+        Accepts a `zkao_contrib_...` contributor token or a project/organization
+        token with scope `read`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContributeBalance" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /package-scores/unlock:
+    post:
+      tags: [Public]
+      operationId: unlockPackageScores
+      summary: Spend 1 point to unlock community signals for a public package
+      description: >-
+        Accepts a `zkao_contrib_...` contributor token or a project/organization
+        token with scope `read`. Spends 1 contribute-to-learn point atomically
+        (idempotent if already unlocked) and returns the unlocked community
+        scores and signals.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registry, name]
+              properties:
+                registry:
+                  type: string
+                  enum: [npm, crates.io, go, pypi, Go, PyPI]
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 214
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnlockPackageScoresResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "402":
+          description: Insufficient points to unlock this package.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/PublicPackageNotFound" }
+
   /package-scores:
     post:
       tags: [Public]
       operationId: scorePackage
-      summary: Post or replace an organization's score for a public package
+      summary: Contribute a score and 2 to 10 structured signals for a public package
       description: >-
-        Requires a project or organization bearer token with scope
-        `packages:score`. The token's creator must belong to the organization,
-        and the organization must be listed on zkao public. Posting again
-        replaces the organization's current score; earlier rows stay as history.
+        Accepts either a personal `zkao_contrib_...` GitHub contributor token or
+        a project/organization bearer token with scope `packages:score` (for a
+        listed organization). Contributing blind earns +1 flat point regardless
+        of signal count and immediately unlocks community signals for this
+        package.
 
 
         The package page must already exist on zkao. Call
         `GET /public/packages/{registry}/{name}` first to index it and read
-        existing scores and maintainer stances. Missing and blocked packages
-        both answer `404`.
+        zkao's verified facts. Missing and blocked packages both answer `404`.
       requestBody:
         required: true
         content:
@@ -2082,9 +2211,18 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [score]
+                required: [score, pointsAwarded, pointsBalance, unlocked, registered, registrationUrl, averageScore, communityScores]
                 properties:
                   score: { $ref: "#/components/schemas/PackageScoreResponse" }
+                  pointsAwarded: { type: integer, minimum: 0 }
+                  pointsBalance: { type: integer, minimum: 0 }
+                  unlocked: { type: boolean, enum: [true] }
+                  registered: { type: boolean }
+                  registrationUrl: { type: [string, "null"] }
+                  averageScore: { type: [number, "null"] }
+                  communityScores:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicPackageScore" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2093,12 +2231,12 @@ paths:
     delete:
       tags: [Public]
       operationId: removePackageScore
-      summary: Remove an organization's current score for a public package
+      summary: Remove an organization's or contributor's current score for a public package
       description: >-
-        Requires a project or organization bearer token with scope
-        `packages:score`. The token's creator must be an owner or admin of the
-        organization. Works even if the organization is currently unlisted so
-        admins can clean up prior scores.
+        Accepts a `zkao_contrib_...` token (removes the contributor's own score)
+        or a project/organization bearer token with scope `packages:score` (for
+        an owner or admin of the organization). Keeps points ledger history
+        intact.
       parameters:
         - name: registry
           in: query
@@ -4067,7 +4205,7 @@ components:
     PublicPackage:
       type: object
       required:
-        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, links, sourceRepoWidgets, scores, averageScore, fetchedAt]
+        [registry, name, url, latestVersion, latestPublishedAt, latestStatus, license, versions, source, links, sourceRepoWidgets, community, scores, averageScore, fetchedAt]
       properties:
         registry:
           type: string
@@ -4193,12 +4331,30 @@ components:
                   owner: { type: string }
                   name: { type: string }
                   url: { type: string }
+        community:
+          type: object
+          required: [locked, contributionCount, unlockedBy, unlockCostPoints, pointsBalance]
+          properties:
+            locked:
+              type: boolean
+              description: True when community scores and signals are gated until contributed or unlocked.
+            contributionCount:
+              type: integer
+              minimum: 0
+            unlockedBy:
+              type: [string, "null"]
+              enum: [contribution, points, null]
+            unlockCostPoints:
+              type: integer
+              minimum: 1
+            pointsBalance:
+              type: [integer, "null"]
         scores:
           type: array
           description: >-
-            The current score of each organization listed on zkao public,
-            newest first. One per organization. The member who posted it is
-            never shown.
+            Active scores and signals from listed organizations and verified
+            GitHub contributors, newest first. Empty while `community.locked` is
+            true.
           items: { $ref: "#/components/schemas/PublicPackageScore" }
         sourceRepoWidgets:
           type: [object, "null"]
@@ -4230,12 +4386,49 @@ components:
         `deprecated`: its publisher marked it deprecated. `yanked`: it was
         withdrawn from the registry. Null otherwise.
 
+    PackageSignal:
+      type: object
+      required: [polarity, label, detail]
+      properties:
+        polarity:
+          type: string
+          enum: [positive, negative, neutral]
+        label:
+          type: string
+          minLength: 2
+          maxLength: 120
+        detail:
+          type: string
+          minLength: 5
+          maxLength: 500
+        evidence:
+          type: [string, "null"]
+          maxLength: 300
+
+    PublicPackageScoreContributor:
+      oneOf:
+        - type: object
+          required: [kind, name, slug, url]
+          properties:
+            kind: { type: string, enum: [organization] }
+            name: { type: string }
+            slug: { type: string }
+            url: { type: string }
+        - type: object
+          required: [kind, login, url, zkaoProfileUrl]
+          properties:
+            kind: { type: string, enum: [github] }
+            login: { type: string }
+            url: { type: string }
+            zkaoProfileUrl: { type: [string, "null"] }
+
     PublicPackageScore:
       type: object
-      required: [organization, score, version, reason, postedAt]
+      required: [contributor, organization, score, version, reason, signals, postedAt]
       properties:
+        contributor: { $ref: "#/components/schemas/PublicPackageScoreContributor" }
         organization:
-          type: object
+          type: [object, "null"]
           required: [name, slug, url]
           properties:
             name: { type: string }
@@ -4250,13 +4443,16 @@ components:
           description: From 1 (avoid) to 5 (solid).
         version:
           type: [string, "null"]
-          description: The version the organization scored, when it named one.
+          description: The version assessed, when named.
         reason: { type: string }
+        signals:
+          type: array
+          items: { $ref: "#/components/schemas/PackageSignal" }
         postedAt: { type: string, format: date-time }
 
     ScorePackageRequest:
       type: object
-      required: [registry, name, score, reason]
+      required: [registry, name, score, reason, signals]
       properties:
         registry:
           type: string
@@ -4276,7 +4472,13 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
-          description: Why your organization gave this score.
+          description: Short summary for this score.
+        signals:
+          type: array
+          minItems: 2
+          maxItems: 10
+          description: 2 to 10 structured trustworthiness signals discovered during research.
+          items: { $ref: "#/components/schemas/PackageSignal" }
         version:
           type: [string, "null"]
           maxLength: 120
@@ -4296,11 +4498,12 @@ components:
 
     PackageScoreResponse:
       type: object
-      required: [package, organization, score, version, reason, postedAt]
+      required: [package, contributor, organization, score, version, reason, signals, postedAt]
       properties:
         package: { $ref: "#/components/schemas/PackageScorePackageRef" }
+        contributor: { $ref: "#/components/schemas/PublicPackageScoreContributor" }
         organization:
-          type: object
+          type: [object, "null"]
           required: [name, slug, url]
           properties:
             name: { type: string }
@@ -4312,23 +4515,78 @@ components:
           maximum: 5
         version: { type: [string, "null"] }
         reason: { type: string }
+        signals:
+          type: array
+          items: { $ref: "#/components/schemas/PackageSignal" }
         postedAt: { type: string, format: date-time }
 
     RemovePackageScoreResult:
       type: object
-      required: [removed, package, organization]
+      required: [removed, package, contributor, organization]
       properties:
         removed:
           type: boolean
           enum: [true]
         package: { $ref: "#/components/schemas/PackageScorePackageRef" }
+        contributor: { $ref: "#/components/schemas/PublicPackageScoreContributor" }
         organization:
-          type: object
+          type: [object, "null"]
           required: [name, slug, url]
           properties:
             name: { type: string }
             slug: { type: string }
             url: { type: string }
+
+    ContributeSshChallenge:
+      type: object
+      required: [nonce, namespace, origin, expiresIn]
+      properties:
+        nonce: { type: string }
+        namespace: { type: string }
+        origin: { type: string }
+        expiresIn: { type: integer }
+
+    ContributeSshAuthResponse:
+      type: object
+      required: [token, expiresAt, contributor, pointsBalance, registrationUrl]
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+        contributor:
+          type: object
+          required: [id, githubId, githubLogin, registered]
+          properties:
+            id: { type: string }
+            githubId: { type: string }
+            githubLogin: { type: string }
+            registered: { type: boolean }
+        pointsBalance: { type: integer, minimum: 0 }
+        registrationUrl: { type: [string, "null"] }
+
+    ContributeBalance:
+      type: object
+      required: [actor, pointsBalance, contributionCount, unlockedCount, registered, registrationUrl]
+      properties:
+        actor: { $ref: "#/components/schemas/PublicPackageScoreContributor" }
+        pointsBalance: { type: integer, minimum: 0 }
+        contributionCount: { type: integer, minimum: 0 }
+        unlockedCount: { type: integer, minimum: 0 }
+        registered: { type: boolean }
+        registrationUrl: { type: [string, "null"] }
+
+    UnlockPackageScoresResult:
+      type: object
+      required: [unlocked, alreadyUnlocked, costPoints, pointsBalance, package, averageScore, scores]
+      properties:
+        unlocked: { type: boolean, enum: [true] }
+        alreadyUnlocked: { type: boolean }
+        costPoints: { type: integer, minimum: 0 }
+        pointsBalance: { type: integer, minimum: 0 }
+        package: { $ref: "#/components/schemas/PackageScorePackageRef" }
+        averageScore: { type: [number, "null"] }
+        scores:
+          type: array
+          items: { $ref: "#/components/schemas/PublicPackageScore" }
 
     PublicRepoAdvisory:
       type: object

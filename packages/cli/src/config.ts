@@ -44,6 +44,14 @@ export type SavedOrganization = {
   slug?: string;
 };
 
+export type SavedContributor = {
+  token: string;
+  baseUrl?: string;
+  githubLogin: string;
+  registered: boolean;
+  expiresAt?: string;
+};
+
 /**
  * The file: the active project at the top level (the shape older CLIs wrote and
  * read), plus every project and organization this machine holds a token for.
@@ -55,6 +63,8 @@ type ConfigFile = ZkaoConfig & {
   organizations?: Record<string, SavedOrganization>;
   /** The active organization. */
   organizationId?: string;
+  /** Personal GitHub contributor tokens keyed by normalized baseUrl. */
+  contributors?: Record<string, SavedContributor>;
 };
 
 type ActiveOrganization = { id: string; saved: SavedOrganization };
@@ -301,6 +311,37 @@ export function savedOrganizations(): {
     activeOrganizationId: activeOrganization(file)?.id,
     organizations: file.organizations ?? {},
   };
+}
+
+function contributorBaseKey(baseUrl?: string): string {
+  return (baseUrl ?? "https://zkao.io/api/v1").replace(/\/+$/, "");
+}
+
+/** Save a personal contribute-to-learn token (`zkao_contrib_...`) for a base URL. */
+export function saveContributorCredentials(saved: SavedContributor): void {
+  const file = readFileForWrite();
+  const key = contributorBaseKey(saved.baseUrl);
+  file.contributors = {
+    ...file.contributors,
+    [key]: stripUndefinedValues(saved),
+  };
+  writeFile(file);
+}
+
+/** Read the saved personal contributor token for a base URL, if present and unexpired. */
+export function readContributorCredentials(
+  baseUrl?: string
+): SavedContributor | null {
+  const file = readFile();
+  const key = contributorBaseKey(baseUrl);
+  const saved = file.contributors?.[key];
+  if (!saved) {
+    return null;
+  }
+  if (saved.expiresAt && Date.parse(saved.expiresAt) <= Date.now()) {
+    return null;
+  }
+  return saved;
 }
 
 function stripUndefinedValues<T extends object>(value: T): T {

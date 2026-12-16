@@ -1050,6 +1050,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/contribute/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a single-use SSH authentication challenge for Contribute to Learn
+         * @description Unauthenticated. Returns a 5-minute single-use nonce bound to the given GitHub login and origin. Sign the JSON authentication payload with `ssh-keygen -Y sign -n zkao.io/contribute/v1` and submit it to `POST /public/contribute/auth/ssh`.
+         */
+        post: operations["createContributeSshChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/contribute/auth/ssh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a GitHub SSH-signed challenge for a Contribute to Learn bearer token
+         * @description Unauthenticated. Verifies the OpenSSH `SSHSIG` signature against the GitHub user's public authentication and signing keys, links or creates a `PublicContributor` account by immutable GitHub user id, and returns a `zkao_contrib_...` token scoped strictly to public contribute-to-learn endpoints.
+         */
+        post: operations["exchangeContributeSshAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contribute/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get contribute-to-learn points balance and registration state
+         * @description Accepts a `zkao_contrib_...` contributor token or a project/organization token with scope `read`.
+         */
+        get: operations["getContributeBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/package-scores/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Spend 1 point to unlock community signals for a public package
+         * @description Accepts a `zkao_contrib_...` contributor token or a project/organization token with scope `read`. Spends 1 contribute-to-learn point atomically (idempotent if already unlocked) and returns the unlocked community scores and signals.
+         */
+        post: operations["unlockPackageScores"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/package-scores": {
         parameters: {
             query?: never;
@@ -1060,15 +1140,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post or replace an organization's score for a public package
-         * @description Requires a project or organization bearer token with scope `packages:score`. The token's creator must belong to the organization, and the organization must be listed on zkao public. Posting again replaces the organization's current score; earlier rows stay as history.
+         * Contribute a score and 2 to 10 structured signals for a public package
+         * @description Accepts either a personal `zkao_contrib_...` GitHub contributor token or a project/organization bearer token with scope `packages:score` (for a listed organization). Contributing blind earns +1 flat point regardless of signal count and immediately unlocks community signals for this package.
          *
-         *     The package page must already exist on zkao. Call `GET /public/packages/{registry}/{name}` first to index it and read existing scores and maintainer stances. Missing and blocked packages both answer `404`.
+         *     The package page must already exist on zkao. Call `GET /public/packages/{registry}/{name}` first to index it and read zkao's verified facts. Missing and blocked packages both answer `404`.
          */
         post: operations["scorePackage"];
         /**
-         * Remove an organization's current score for a public package
-         * @description Requires a project or organization bearer token with scope `packages:score`. The token's creator must be an owner or admin of the organization. Works even if the organization is currently unlisted so admins can clean up prior scores.
+         * Remove an organization's or contributor's current score for a public package
+         * @description Accepts a `zkao_contrib_...` token (removes the contributor's own score) or a project/organization bearer token with scope `packages:score` (for an owner or admin of the organization). Keeps points ledger history intact.
          */
         delete: operations["removePackageScore"];
         options?: never;
@@ -2257,7 +2337,16 @@ export interface components {
                     url: string;
                 };
             }[];
-            /** @description The current score of each organization listed on zkao public, newest first. One per organization. The member who posted it is never shown. */
+            community: {
+                /** @description True when community scores and signals are gated until contributed or unlocked. */
+                locked: boolean;
+                contributionCount: number;
+                /** @enum {string|null} */
+                unlockedBy: "contribution" | "points" | null;
+                unlockCostPoints: number;
+                pointsBalance: number | null;
+            };
+            /** @description Active scores and signals from listed organizations and verified GitHub contributors, newest first. Empty while `community.locked` is true. */
             scores: components["schemas"]["PublicPackageScore"][];
             /** @description Source repository status widgets inherited only when an official link has a verified latest release and no active disavowal. */
             sourceRepoWidgets: {
@@ -2281,18 +2370,40 @@ export interface components {
          * @enum {string|null}
          */
         PublicPackageVersionStatus: "deprecated" | "yanked" | null;
+        PackageSignal: {
+            /** @enum {string} */
+            polarity: "positive" | "negative" | "neutral";
+            label: string;
+            detail: string;
+            evidence?: string | null;
+        };
+        PublicPackageScoreContributor: {
+            /** @enum {string} */
+            kind: "organization";
+            name: string;
+            slug: string;
+            url: string;
+        } | {
+            /** @enum {string} */
+            kind: "github";
+            login: string;
+            url: string;
+            zkaoProfileUrl: string | null;
+        };
         PublicPackageScore: {
+            contributor: components["schemas"]["PublicPackageScoreContributor"];
             organization: {
                 name: string;
                 slug: string;
                 /** @description The organization's public page on zkao. */
                 url: string;
-            };
+            } | null;
             /** @description From 1 (avoid) to 5 (solid). */
             score: number;
-            /** @description The version the organization scored, when it named one. */
+            /** @description The version assessed, when named. */
             version: string | null;
             reason: string;
+            signals: components["schemas"]["PackageSignal"][];
             /** Format: date-time */
             postedAt: string;
         };
@@ -2306,8 +2417,10 @@ export interface components {
             name: string;
             /** @description From 1 (avoid) to 5 (solid). */
             score: number;
-            /** @description Why your organization gave this score. */
+            /** @description Short summary for this score. */
             reason: string;
+            /** @description 2 to 10 structured trustworthiness signals discovered during research. */
+            signals: components["schemas"]["PackageSignal"][];
             /** @description Optional package version assessed. */
             version?: string | null;
         };
@@ -2320,14 +2433,16 @@ export interface components {
         };
         PackageScoreResponse: {
             package: components["schemas"]["PackageScorePackageRef"];
+            contributor: components["schemas"]["PublicPackageScoreContributor"];
             organization: {
                 name: string;
                 slug: string;
                 url: string;
-            };
+            } | null;
             score: number;
             version: string | null;
             reason: string;
+            signals: components["schemas"]["PackageSignal"][];
             /** Format: date-time */
             postedAt: string;
         };
@@ -2335,11 +2450,49 @@ export interface components {
             /** @enum {boolean} */
             removed: true;
             package: components["schemas"]["PackageScorePackageRef"];
+            contributor: components["schemas"]["PublicPackageScoreContributor"];
             organization: {
                 name: string;
                 slug: string;
                 url: string;
+            } | null;
+        };
+        ContributeSshChallenge: {
+            nonce: string;
+            namespace: string;
+            origin: string;
+            expiresIn: number;
+        };
+        ContributeSshAuthResponse: {
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            contributor: {
+                id: string;
+                githubId: string;
+                githubLogin: string;
+                registered: boolean;
             };
+            pointsBalance: number;
+            registrationUrl: string | null;
+        };
+        ContributeBalance: {
+            actor: components["schemas"]["PublicPackageScoreContributor"];
+            pointsBalance: number;
+            contributionCount: number;
+            unlockedCount: number;
+            registered: boolean;
+            registrationUrl: string | null;
+        };
+        UnlockPackageScoresResult: {
+            /** @enum {boolean} */
+            unlocked: true;
+            alreadyUnlocked: boolean;
+            costPoints: number;
+            pointsBalance: number;
+            package: components["schemas"]["PackageScorePackageRef"];
+            averageScore: number | null;
+            scores: components["schemas"]["PublicPackageScore"][];
         };
         PublicRepoAdvisory: {
             /** @description Readable identifier, e.g. `ADVISORY-ADV-2026-0045`. */
@@ -4477,6 +4630,133 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    createContributeSshChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description GitHub username whose public SSH keys will verify the signature. */
+                    githubLogin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributeSshChallenge"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    exchangeContributeSshAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Exact UTF-8 JSON string that was signed with ssh-keygen -Y sign. */
+                    payload: string;
+                    /** @description ASCII-armored OpenSSH SSHSIG signature block. */
+                    signature: string;
+                    /** @description Optional label for the issued contributor token. */
+                    label?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributeSshAuthResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getContributeBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributeBalance"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    unlockPackageScores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    registry: "npm" | "crates.io" | "go" | "pypi" | "Go" | "PyPI";
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlockPackageScoresResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Insufficient points to unlock this package. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["PublicPackageNotFound"];
+        };
+    };
     scorePackage: {
         parameters: {
             query?: never;
@@ -4498,6 +4778,14 @@ export interface operations {
                 content: {
                     "application/json": {
                         score: components["schemas"]["PackageScoreResponse"];
+                        pointsAwarded: number;
+                        pointsBalance: number;
+                        /** @enum {boolean} */
+                        unlocked: true;
+                        registered: boolean;
+                        registrationUrl: string | null;
+                        averageScore: number | null;
+                        communityScores: components["schemas"]["PublicPackageScore"][];
                     };
                 };
             };
