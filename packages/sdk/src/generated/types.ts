@@ -1400,6 +1400,8 @@ export interface components {
             baseCommit?: string | null;
             commitMessage?: string | null;
             presetName?: string | null;
+            /** @description True when the scan runs in Cyber mode. */
+            readonly cyberMode?: boolean;
             /**
              * @description The scan's budget measured against the levels sized for its scope at launch. `high` starts at the recommended baseline, `extra-high` at the next level, and `deep` at the highest level. The server accounts for the scan limit and any fixed setup cost when sizing these levels. `medium` records a custom budget below High or a historical scan at that level. Null for a Flash scan and for a scan with no recorded effort.
              * @enum {string|null}
@@ -1830,13 +1832,17 @@ export interface components {
             /** @description Minimum budget for a launch. 0 = use the default floor. */
             minCredits: number;
             modelTier: string;
+            /** @description True when this preset can be launched with `cyberMode: true` (Max presets for verified organizations). */
+            readonly supportsCyberMode: boolean;
         };
         LaunchScanRequest: {
             repositoryId: string;
-            /** @description Max budget for the scan, in credits. Reserved at launch. Omit it to launch at the budget zkao recommends for this scan type and scope on this repository. A Flash or Max scan of the code is sized from the audit areas it reads: the selected areas, or every area in the repository map. One area gets the minimum, and the budget grows with the square root of the area count. With no map, or with `auditScope`, it is twice the minimum. It is half again the last budget when the last scan of the same scope ran short of it. A diff scan is sized from its change instead: the minimum for up to 500 changed lines, then in proportion, up to three times the minimum. Other scan types use the last such scan's budget, or half again when that scan ran short of it, and a first scan starts at twice the minimum. Except for a diff, the recommendation never exceeds twice the minimum. A budget below the minimum is refused with `400` `budget_below_minimum`, whose `minimumCredits` names it. */
+            /** @description Max budget for the scan, in credits (up to 100,000 credits, or 1,000,000 credits in Cyber mode). Reserved at launch. Omit it to launch at the budget zkao recommends for this scan type and scope on this repository. A Flash or Max scan of the code is sized from the lines of code in scope (exact mapped lines when available, or estimated lines from the repository tree or language stats): up to 10,000 lines gets the minimum, and the budget grows with the square root of the line count up to twice the minimum. When line count is unavailable, it falls back to the audit area count, or twice the minimum for an unmapped repository or written `auditScope`. A diff scan is sized from its change instead: the minimum for up to 500 changed lines, then in proportion, up to three times the minimum. Other scan types use the last such scan's budget, or half again when that scan ran short of it, and a first scan starts at twice the minimum. Except for a diff, the recommendation never exceeds twice the minimum. A budget below the minimum is refused with `400` `budget_below_minimum`, whose `minimumCredits` names it. */
             creditBudget?: number;
             /** @description A preset ref from /scan-presets. Defaults to the first active preset. */
             presetRef?: string;
+            /** @description Run a Max scan in Cyber mode using the dedicated Cyber model tier. Requires a verified organization and a Max preset. Raises the per-scan budget ceiling to 1,000,000 credits. On a full Max scan, scope must be a single audit area (or a single-area mapped repository) rather than a multi-area repository or written scope. */
+            cyberMode?: boolean;
             /** @description Branch to scan (resolved to its head commit server-side). Ignored if commitHash is set. */
             branch?: string | null;
             /** @description Pin a specific commit SHA (7-40 hex chars). */
@@ -3554,6 +3560,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Explicit budget in credits, within scan.triage.resume bounds (up to 100,000 credits, or 1,000,000 credits for Cyber mode scans). */
                     creditBudget: number;
                 };
             };

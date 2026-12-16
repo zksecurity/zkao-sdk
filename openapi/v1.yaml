@@ -885,7 +885,13 @@ paths:
               additionalProperties: false
               required: [creditBudget]
               properties:
-                creditBudget: { type: integer, minimum: 1 }
+                creditBudget:
+                  type: integer
+                  minimum: 1
+                  description: >-
+                    Explicit budget in credits, within scan.triage.resume bounds
+                    (up to 100,000 credits, or 1,000,000 credits for Cyber mode
+                    scans).
       responses:
         "200":
           description: The new or previously created triage run.
@@ -2752,6 +2758,10 @@ components:
           description: A diff scan's base, as the merge base SHA its change is measured from. Null for other scans.
         commitMessage: { type: [string, "null"] }
         presetName: { type: [string, "null"] }
+        cyberMode:
+          type: boolean
+          readOnly: true
+          description: True when the scan runs in Cyber mode.
         effort:
           type: [string, "null"]
           enum: [medium, high, extra-high, deep, null]
@@ -3366,7 +3376,7 @@ components:
 
     ScanPreset:
       type: object
-      required: [ref, name, minCredits, modelTier]
+      required: [ref, name, minCredits, modelTier, supportsCyberMode]
       properties:
         ref: { type: string, description: "Pass as `presetRef` when launching." }
         name: { type: string }
@@ -3375,6 +3385,12 @@ components:
           type: integer
           description: "Minimum budget for a launch. 0 = use the default floor."
         modelTier: { type: string }
+        supportsCyberMode:
+          type: boolean
+          readOnly: true
+          description: >-
+            True when this preset can be launched with `cyberMode: true` (Max
+            presets for verified organizations).
 
     LaunchScanRequest:
       type: object
@@ -3385,14 +3401,16 @@ components:
           type: integer
           minimum: 1
           description: >-
-            Max budget for the scan, in credits. Reserved at launch. Omit it to
+            Max budget for the scan, in credits (up to 100,000 credits, or
+            1,000,000 credits in Cyber mode). Reserved at launch. Omit it to
             launch at the budget zkao recommends for this scan type and scope
             on this repository. A Flash or Max scan of the code is sized from
-            the audit areas it reads: the selected areas, or every area in the
-            repository map. One area gets the minimum, and the budget grows
-            with the square root of the area count. With no map, or with
-            `auditScope`, it is twice the minimum. It is half again the last
-            budget when the last scan of the same scope ran short of it. A diff
+            the lines of code in scope (exact mapped lines when available, or
+            estimated lines from the repository tree or language stats): up to
+            10,000 lines gets the minimum, and the budget grows with the square
+            root of the line count up to twice the minimum. When line count is
+            unavailable, it falls back to the audit area count, or twice the
+            minimum for an unmapped repository or written `auditScope`. A diff
             scan is sized from its change instead: the minimum for up to 500
             changed lines, then in proportion, up to three times the minimum.
             Other scan types use the last such scan's budget, or half again
@@ -3403,6 +3421,14 @@ components:
         presetRef:
           type: string
           description: A preset ref from /scan-presets. Defaults to the first active preset.
+        cyberMode:
+          type: boolean
+          description: >-
+            Run a Max scan in Cyber mode using the dedicated Cyber model tier.
+            Requires a verified organization and a Max preset. Raises the
+            per-scan budget ceiling to 1,000,000 credits. On a full Max scan,
+            scope must be a single audit area (or a single-area mapped
+            repository) rather than a multi-area repository or written scope.
         branch:
           type: [string, "null"]
           description: Branch to scan (resolved to its head commit server-side). Ignored if commitHash is set.
