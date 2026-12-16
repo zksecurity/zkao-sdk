@@ -689,10 +689,14 @@ async function resolveContributeCommandAuth(opts: {
 publicCmd
   .command("package <registry> <name>")
   .description("Show a package's public page (registry: npm, crates.io, go, pypi)")
-  .action(async (rawRegistry: string, name: string) => {
+  .option("--auth", "send your contributor or API token to include unlocked community signals")
+  .action(async (rawRegistry: string, name: string, opts: { auth?: boolean }) => {
     const ref = parseCliPackageRef(rawRegistry, name);
     try {
-      out(await getPublicPackage({ ...ref, ...optionalPackageReadToken() }));
+      const readOpts = opts.auth
+        ? optionalPackageReadToken()
+        : { baseUrl: globalConfig().baseUrl };
+      out(await getPublicPackage({ ...ref, ...readOpts }));
     } catch (err) {
       if (err instanceof ZkaoApiError) {
         failApi(err);
@@ -930,6 +934,30 @@ contributeCmd
               : undefined,
         });
         out(result);
+      } catch (err) {
+        if (err instanceof ZkaoApiError) {
+          failApi(err);
+        }
+        throw err;
+      }
+    }
+  );
+
+contributeCmd
+  .command("read <registry> <name>")
+  .description("Read a package page authenticated to see unlocked community signals")
+  .option("--as-org", "use your organization's token instead of GitHub")
+  .option("--github-login <login>", "GitHub username for zero-click SSH auth")
+  .action(
+    async (
+      rawRegistry: string,
+      name: string,
+      opts: { asOrg?: boolean; githubLogin?: string }
+    ) => {
+      const ref = parseCliPackageRef(rawRegistry, name);
+      const auth = await resolveContributeCommandAuth(opts);
+      try {
+        out(await getPublicPackage({ ...ref, ...auth }));
       } catch (err) {
         if (err instanceof ZkaoApiError) {
           failApi(err);
