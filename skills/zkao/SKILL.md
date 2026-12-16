@@ -63,8 +63,8 @@ token.
   minutes waiting on the browser and will hit a command timeout. Instead:
   1. Run `zkao login --no-wait --no-browser`. Add `--project <id>` when you
      know the project, so the approval page preselects it. Set `ZKAO_VIA` on
-     that command to the skill you are working from (`zkao`, `zkao-harden`, or
-     `zkao-triage`), which tells zkao which skill started the login. It prints
+     that command to the skill you are working from (`zkao`, `zkao-harden`,
+     `zkao-triage`, or `contribute-to-learn`), which tells zkao which skill started the login. It prints
      a URL and a code and returns immediately.
   2. Give the user the URL, the code, and the expiry time the command printed,
      and ask them to open it, pick the project, and approve. Name the project
@@ -175,8 +175,9 @@ zkao questions answer <questionId> [--option <label>] [--note "<text>"]
 zkao reports submit <repoId> --title "<text>" (--body "<text>" | --file <file|->) [--severity <level>] [--reporter-name <n>] [--reporter-email <e>] [--reporter-github <login>]
 zkao reports list [--status <status>]             # received reports, newest first, with intakeState
 zkao reports investigate <publicId>               # check its claims against the code; spends credits
-zkao public package <registry> <name>             # read a package's public facts & unlock status
-zkao packages get <registry> <name>               # alias for zkao public package
+zkao public package <registry> <name> [--auth]    # read a package's public facts (add --auth for your unlock status)
+zkao contribute read <registry> <name> [--as-org] # read a package using your contributor/org token to see unlocked signals
+zkao packages get <registry> <name>               # authenticated package read (uses saved token when present)
 zkao contribute auth [--github-login <login>]     # zero-click GitHub SSH key auth for Contribute to Learn
 zkao contribute balance [--as-org]                # check contribute-to-learn points balance
 zkao contribute score <registry> <name> --score <1-5> --reason "<text>" --signal "<polarity>:<label>:<detail>" ... [--package-version <v>] [--as-org]
