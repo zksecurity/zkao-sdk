@@ -140,8 +140,9 @@ zkao repos add <owner/name> [--project <id>]      # repositories:write; then zka
 zkao repos move <repositoryId> --to <projectId>   # repositories:write; 409 while its scans run
 zkao repos:wait <repoId>                          # wait until a repo can be scanned
 zkao presets                                      # scan presets (use a ref to launch)
-zkao scans launch --repo <repoId> --budget <credits> [--preset <ref>] [--branch <b>] [--base <ref>]
-zkao scans get <scanId>                           # one-shot status (QUEUED→PROCESSING→COMPLETED)
+zkao scans budget --repo <repoId> [--preset <ref>] [--cyber] [--area <key>...] [--include-dir <p>...] [--base <ref>]  # preview recommended credits
+zkao scans launch --repo <repoId> [--budget <credits>] [--preset <ref>] [--cyber] [--branch <b>] [--base <ref>]
+zkao scans get <scanId>                           # one-shot status, triage state, and completed retrospective
 zkao scans wait <scanId>                          # block until the scan finishes (paced backoff)
 zkao scans resume-triage <scanId> --budget <credits> --idempotency-key <key>
 zkao scans triage-get <scanId> <runId>             # status of one resumed triage run
@@ -189,9 +190,11 @@ zkao billing usage [--from <d>] [--to <d>]        # credit ledger, last 30 days 
 zkao billing summary [--months <n>]               # credits spent/purchased per month
 ```
 
-`zkao scans launch` also takes `--guidance <file|->` to set per-scan guidance,
-`--area <key>` (repeatable) to scan only those areas instead of the whole
-repository, and `--scope <text>` to describe the code to scan in words.
+`zkao scans launch` (and `zkao scans budget`) also take `--area <key>` (repeatable)
+to scan only those areas, `--include-dir` / `--include-file` / `--exclude-dir` / `--exclude-file`
+(repeatable) to scope to explicit paths, `--scope <text>` to describe the code in words,
+and `--cyber` on Max presets for verified organizations. `zkao scans launch` also takes
+`--guidance <file|->` to set per-scan guidance. Omit `--budget` to launch at the recommended budget.
 
 Every command prints JSON on stdout. `zkao <group> --help` lists subcommands.
 
@@ -393,8 +396,9 @@ Setting guidance requires a `guidance:write` token; a read-only token can only
 a single scan, replacing the stored repo guidance for that run only.
 
 **Launch a scan and wait for it**
-1. `zkao repos` → repo id; `zkao presets` → a preset `ref`.
-2. `zkao scans launch --repo <id> --budget <credits> --preset <ref>` → `scanId`.
+1. `zkao repos` → repo id; `zkao presets` → a preset `ref`; `zkao areas list <repoId>` → area keys.
+2. `zkao scans budget --repo <id> --preset <ref> [--area <key>...]` to preview `minCredits`, `recommendedCredits`, `thoroughCredits`, and `deepCredits` before spending.
+3. `zkao scans launch --repo <id> [--budget <credits>] --preset <ref>` → `scanId` (omit `--budget` to use `recommendedCredits`).
    A repository added moments ago is still being analyzed and its launch fails
    with `repository_initializing`. `zkao repos` reports `readiness`; wait for
    `ready` with `zkao repos:wait <repoId>` (the SDK's
@@ -431,6 +435,8 @@ after active scans across the organization hold their reservations), so check
 it before choosing `--budget`. `zkao billing usage` lists the ledger
 movements behind a balance the user disputes, and `zkao billing summary` gives
 per-month spend. Credits are the only unit here: never convert them to money.
+
+Run `zkao scans budget --repo <id> --preset <ref>` (with `--area`, `--include-dir`, `--scope`, `--base`, or `--cyber`) to preview the exact `minCredits`, `recommendedCredits`, `thoroughCredits`, and `deepCredits` for that repository and scope without spending credits, then compare with `zkao billing balance`.
 
 Each scan's `budget` gives its limit, the credits it was charged, and
 `nextBudgetRecommendation`: whether the next scan of the same type and scope

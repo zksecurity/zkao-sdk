@@ -793,6 +793,36 @@ paths:
         "422": { $ref: "#/components/responses/DiffUnavailable" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /projects/{projectId}/scans/budget-recommendation:
+    post:
+      tags: [Scans]
+      operationId: recommendScanBudget
+      summary: Preview recommended credit budgets for a scan
+      description: |
+        Requires scope: `read`. Spends and reserves no credits. Computes the
+        same credit budget recommendation that `POST /projects/{projectId}/scans`
+        uses when `creditBudget` is omitted, for the given repository, scan
+        preset, and scope. Validates preset availability, Cyber mode
+        eligibility, and audit scope rules the same way a launch does.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScanBudgetRecommendationRequest" }
+      responses:
+        "200":
+          description: Recommended credit budgets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanBudgetRecommendation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /projects/{projectId}/scans/{scanId}:
     get:
       tags: [Scans]
@@ -2939,6 +2969,17 @@ components:
         budgetExhausted:
           type: boolean
           description: Whether this run reached its budget cap. Check scan.triage for remaining work.
+    ScanRetrospective:
+      type: object
+      description: >-
+        Member-facing summary of what a completed scan covered, what budget
+        caps left uncovered, and any environment or analysis limits hit.
+      required: [summary, deferred, limits]
+      properties:
+        summary: { type: string }
+        deferred: { type: string }
+        limits: { type: string }
+
     ScanDetail:
       allOf:
         - $ref: "#/components/schemas/Scan"
@@ -2957,6 +2998,13 @@ components:
                 bySeverity:
                   type: object
                   additionalProperties: { type: integer }
+            retrospective:
+              oneOf:
+                - $ref: "#/components/schemas/ScanRetrospective"
+                - type: "null"
+              description: >-
+                Member-facing coverage and limit summary once the scan
+                completes, or null while running or when unavailable.
 
     FindingSource:
       type: object
@@ -3392,6 +3440,113 @@ components:
             True when this preset can be launched with `cyberMode: true` (Max
             presets for verified organizations).
 
+    ScopePathRule:
+      type: object
+      additionalProperties: false
+      required: [path, directory, included]
+      description: >-
+        One repository-relative file or folder selection rule. At least one
+        rule must have `included: true`.
+      properties:
+        path:
+          type: string
+          minLength: 1
+          description: Repository-relative POSIX path without leading `./`, `/`, or `..` segments.
+        directory:
+          type: boolean
+          description: True when `path` names a directory; false for an exact file match.
+        included:
+          type: boolean
+          description: True to include this path; false to carve it out of an enclosing included directory.
+
+    ScanBudgetRecommendationRequest:
+      type: object
+      required: [repositoryId]
+      properties:
+        repositoryId: { type: string }
+        presetRef:
+          type: string
+          description: A preset ref from /scan-presets. Defaults to the first active preset.
+        cyberMode:
+          type: boolean
+          description: >-
+            Size a Max scan in Cyber mode using the dedicated Cyber model tier.
+            Requires a verified organization and a Max preset.
+        branch:
+          type: [string, "null"]
+          description: Branch to size for (defaults to the repository's default branch).
+        commitHash:
+          type: [string, "null"]
+          description: Optional pinned commit SHA (7-40 hex chars).
+        baseCommit:
+          type: [string, "null"]
+          description: >-
+            Base commit SHA, branch, or tag for a diff scan preset. Refused by
+            non-diff presets.
+        backlogRecheck:
+          type: object
+          additionalProperties: false
+          not:
+            required: [findingIds, resumeScanId]
+            properties:
+              findingIds: {}
+              resumeScanId: {}
+          properties:
+            includeInProgress: { type: boolean }
+            findingIds:
+              type: array
+              minItems: 1
+              maxItems: 500
+              items:
+                type: string
+                minLength: 1
+            resumeScanId:
+              type: string
+              minLength: 1
+        auditAreaKeys:
+          type: array
+          items: { type: string }
+          description: Area keys from /audit-areas to scope this scan to. Cannot be combined with `auditScope` or `auditScopePaths`.
+        auditScope:
+          type: [string, "null"]
+          maxLength: 10000
+          description: Written scope description. Cannot be combined with `auditAreaKeys` or `auditScopePaths`.
+        auditScopePaths:
+          type: array
+          items: { $ref: "#/components/schemas/ScopePathRule" }
+          description: >-
+            Explicit repository files and folders to scope this scan to. Must
+            include at least one path (`included: true`). Cannot be combined
+            with `auditAreaKeys` or `auditScope`.
+
+    ScanBudgetRecommendation:
+      type: object
+      required: [presetRef, presetName, minCredits, recommendedCredits, thoroughCredits, deepCredits, deepens, diff, buildsOverview]
+      properties:
+        presetRef: { type: string }
+        presetName: { type: string }
+        minCredits:
+          type: integer
+          description: Minimum credit budget required to launch this scan.
+        recommendedCredits:
+          type: integer
+          description: Recommended (`high` effort) credit budget for this repository and scope.
+        thoroughCredits:
+          type: [integer, "null"]
+          description: Higher (`extra-high` effort) credit budget, or null when not applicable.
+        deepCredits:
+          type: [integer, "null"]
+          description: Deep (`deep` effort) credit budget, or null when not applicable.
+        deepens:
+          type: boolean
+          description: Whether a larger credit budget buys deeper analysis on this scan type.
+        diff:
+          type: boolean
+          description: True when this preset is a diff scan that requires `baseCommit` at launch.
+        buildsOverview:
+          type: boolean
+          description: True when a diff scan must build the repository overview first, raising its minimum and recommended budgets.
+
     LaunchScanRequest:
       type: object
       required: [repositoryId]
@@ -3427,8 +3582,9 @@ components:
             Run a Max scan in Cyber mode using the dedicated Cyber model tier.
             Requires a verified organization and a Max preset. Raises the
             per-scan budget ceiling to 1,000,000 credits. On a full Max scan,
-            scope must be a single audit area (or a single-area mapped
-            repository) rather than a multi-area repository or written scope.
+            scope must be a single audit area, picked files and folders
+            (`auditScopePaths`), or a single-area mapped repository, rather
+            than a multi-area repository or written scope.
         branch:
           type: [string, "null"]
           description: Branch to scan (resolved to its head commit server-side). Ignored if commitHash is set.
@@ -3492,13 +3648,21 @@ components:
             empty array to scan the whole repository. A key the
             repository's current map no longer names fails the launch rather
             than being dropped, so a scan budgeted for one subsystem never
-            silently runs against everything.
+            silently runs against everything. Cannot be combined with
+            `auditScope` or `auditScopePaths`.
         auditScope:
           type: [string, "null"]
           maxLength: 10000
           description: >-
             The code to audit, described in your own words, instead of
-            `auditAreaKeys`. Send one or the other, not both.
+            `auditAreaKeys` or `auditScopePaths`. Send at most one scope field.
+        auditScopePaths:
+          type: array
+          items: { $ref: "#/components/schemas/ScopePathRule" }
+          description: >-
+            Explicit repository files and folders to scope this scan to,
+            instead of `auditAreaKeys` or `auditScope`. Must include at least
+            one path (`included: true`). Send at most one scope field.
         guidance:
           type: [string, "null"]
           maxLength: 100000

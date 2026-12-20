@@ -27,7 +27,12 @@ type PublicPersonRef = paths["/public/people/{username}"]["get"]["parameters"]["
 type PublicPackageRef = paths["/public/packages/{registry}/{name}"]["get"]["parameters"]["path"];
 export type PublicPackageRegistry = PublicPackageRef["registry"];
 export type Scan = Schemas["Scan"];
+export type ScanRetrospective = Schemas["ScanRetrospective"];
 export type ScanDetail = Schemas["ScanDetail"];
+export type ScopePathRule = Schemas["ScopePathRule"];
+export type ScanBudgetRecommendationRequest =
+  Schemas["ScanBudgetRecommendationRequest"];
+export type ScanBudgetRecommendation = Schemas["ScanBudgetRecommendation"];
 export type Finding = Schemas["Finding"];
 export type FindingDetail = Schemas["FindingDetail"];
 export type FindingDetailsPage = Schemas["PaginatedFindingDetails"];
@@ -1119,6 +1124,19 @@ export class ZkaoClient {
       }
       await sleep(delayMs, opts.signal);
     }
+  }
+
+  async recommendScanBudget(
+    body: ScanBudgetRecommendationRequest
+  ): Promise<ScanBudgetRecommendation> {
+    const res = await this.http.POST(
+      "/projects/{projectId}/scans/budget-recommendation",
+      {
+        params: { path: this.path },
+        body,
+      }
+    );
+    return unwrap(res);
   }
 
   async launchScan(body: LaunchScanRequest): Promise<LaunchScanResult> {

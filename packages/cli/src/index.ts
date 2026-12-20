@@ -10,6 +10,8 @@ import {
   type ReportStatus,
   type ResolutionReason,
   type ResolutionStatus,
+  type ScanBudgetRecommendationRequest,
+  type ScopePathRule,
   type SetContinuousTestingRequest,
   type Severity,
   ZkaoApiError,
@@ -1380,6 +1382,106 @@ scans
         .finally(() => process.removeListener("SIGINT", onSigint))
     );
   });
+function buildScopePathRules(opts: {
+  includeDir: string[];
+  includeFile: string[];
+  excludeDir: string[];
+  excludeFile: string[];
+}): ScopePathRule[] | undefined {
+  const rules: ScopePathRule[] = [
+    ...opts.includeDir.map((path) => ({ path, directory: true, included: true })),
+    ...opts.includeFile.map((path) => ({
+      path,
+      directory: false,
+      included: true,
+    })),
+    ...opts.excludeDir.map((path) => ({
+      path,
+      directory: true,
+      included: false,
+    })),
+    ...opts.excludeFile.map((path) => ({
+      path,
+      directory: false,
+      included: false,
+    })),
+  ];
+  return rules.length > 0 ? rules : undefined;
+}
+
+scans
+  .command("budget")
+  .description("Preview recommended credit budgets for a scan without launching it")
+  .requiredOption("--repo <id>", "repository id")
+  .option("--preset <ref>", "scan preset ref (see `zkao presets`)")
+  .option("--cyber", "size a Max scan in Cyber mode (verified organizations)")
+  .option("--branch <name>", "branch to size for")
+  .option("--commit <sha>", "specific commit to size for")
+  .option("--base <ref>", "base commit or ref for a diff scan preset")
+  .option(
+    "--area <key>",
+    "audit area to scope the scan to (repeatable; see `zkao areas list`)",
+    collect,
+    []
+  )
+  .option(
+    "--scope <text>",
+    "the code to audit, in your own words, instead of --area or path flags"
+  )
+  .option(
+    "--include-dir <path>",
+    "repository-relative directory to include in scope (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--include-file <path>",
+    "repository-relative file to include in scope (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--exclude-dir <path>",
+    "repository-relative directory to exclude from an included directory (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--exclude-file <path>",
+    "repository-relative file to exclude from an included directory (repeatable)",
+    collect,
+    []
+  )
+  .action(
+    (opts: {
+      repo: string;
+      preset?: string;
+      cyber?: boolean;
+      branch?: string;
+      commit?: string;
+      base?: string;
+      area: string[];
+      scope?: string;
+      includeDir: string[];
+      includeFile: string[];
+      excludeDir: string[];
+      excludeFile: string[];
+    }) => {
+      const auditScopePaths = buildScopePathRules(opts);
+      const body: ScanBudgetRecommendationRequest = {
+        repositoryId: opts.repo,
+        ...(opts.preset !== undefined ? { presetRef: opts.preset } : {}),
+        ...(opts.cyber ? { cyberMode: true } : {}),
+        ...(opts.branch !== undefined ? { branch: opts.branch } : {}),
+        ...(opts.commit !== undefined ? { commitHash: opts.commit } : {}),
+        ...(opts.base !== undefined ? { baseCommit: opts.base } : {}),
+        ...(opts.area.length > 0 ? { auditAreaKeys: opts.area } : {}),
+        ...(opts.scope !== undefined ? { auditScope: opts.scope } : {}),
+        ...(auditScopePaths ? { auditScopePaths } : {}),
+      };
+      return run((c) => c.recommendScanBudget(body));
+    }
+  );
 scans
   .command("launch")
   .description("Launch a scan")
@@ -1390,6 +1492,7 @@ scans
     toInt
   )
   .option("--preset <ref>", "scan preset ref (see `zkao presets`)")
+  .option("--cyber", "run a Max scan in Cyber mode (verified organizations)")
   .option("--branch <name>", "branch to scan")
   .option("--commit <sha>", "specific commit to scan")
   .option(
@@ -1409,7 +1512,31 @@ scans
   )
   .option(
     "--scope <text>",
-    "the code to audit, in your own words, instead of --area"
+    "the code to audit, in your own words, instead of --area or path flags"
+  )
+  .option(
+    "--include-dir <path>",
+    "repository-relative directory to include in scope (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--include-file <path>",
+    "repository-relative file to include in scope (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--exclude-dir <path>",
+    "repository-relative directory to exclude from an included directory (repeatable)",
+    collect,
+    []
+  )
+  .option(
+    "--exclude-file <path>",
+    "repository-relative file to exclude from an included directory (repeatable)",
+    collect,
+    []
   )
   .option(
     "--trigger <kind>",
@@ -1427,29 +1554,37 @@ scans
   .action(
     (opts: {
       repo: string;
-      budget: number;
+      budget?: number;
       preset?: string;
+      cyber?: boolean;
       branch?: string;
       commit?: string;
       base?: string;
       message?: string;
       area: string[];
       scope?: string;
+      includeDir: string[];
+      includeFile: string[];
+      excludeDir: string[];
+      excludeFile: string[];
       guidance?: string;
       trigger?: string;
       pullRequest?: number;
       commentId?: string;
     }) => {
+      const auditScopePaths = buildScopePathRules(opts);
       const body: LaunchScanRequest = {
         repositoryId: opts.repo,
-        creditBudget: opts.budget,
-        presetRef: opts.preset,
+        ...(opts.budget !== undefined ? { creditBudget: opts.budget } : {}),
+        ...(opts.preset !== undefined ? { presetRef: opts.preset } : {}),
+        ...(opts.cyber ? { cyberMode: true } : {}),
         branch: opts.branch ?? null,
         commitHash: opts.commit ?? null,
         baseCommit: opts.base,
         commitMessage: opts.message ?? null,
         auditAreaKeys: opts.area.length > 0 ? opts.area : undefined,
         auditScope: opts.scope,
+        ...(auditScopePaths ? { auditScopePaths } : {}),
         ...(opts.guidance !== undefined
           ? { guidance: readContentArg(opts.guidance) }
           : {}),

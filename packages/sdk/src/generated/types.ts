@@ -340,6 +340,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/scans/budget-recommendation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview recommended credit budgets for a scan
+         * @description Requires scope: `read`. Spends and reserves no credits. Computes the
+         *     same credit budget recommendation that `POST /projects/{projectId}/scans`
+         *     uses when `creditBudget` is omitted, for the given repository, scan
+         *     preset, and scope. Validates preset availability, Cyber mode
+         *     eligibility, and audit scope rules the same way a launch does.
+         */
+        post: operations["recommendScanBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/scans/{scanId}": {
         parameters: {
             query?: never;
@@ -1512,6 +1536,12 @@ export interface components {
             /** @description Whether this run reached its budget cap. Check scan.triage for remaining work. */
             budgetExhausted: boolean;
         };
+        /** @description Member-facing summary of what a completed scan covered, what budget caps left uncovered, and any environment or analysis limits hit. */
+        ScanRetrospective: {
+            summary: string;
+            deferred: string;
+            limits: string;
+        };
         ScanDetail: components["schemas"]["Scan"] & {
             triage: components["schemas"]["ScanTriage"];
             branch?: string | null;
@@ -1523,6 +1553,8 @@ export interface components {
                     [key: string]: number;
                 };
             } | null;
+            /** @description Member-facing coverage and limit summary once the scan completes, or null while running or when unavailable. */
+            retrospective?: components["schemas"]["ScanRetrospective"] | null;
         };
         /** @description Where the finding was found. */
         FindingSource: {
@@ -1835,13 +1867,64 @@ export interface components {
             /** @description True when this preset can be launched with `cyberMode: true` (Max presets for verified organizations). */
             readonly supportsCyberMode: boolean;
         };
+        /** @description One repository-relative file or folder selection rule. At least one rule must have `included: true`. */
+        ScopePathRule: {
+            /** @description Repository-relative POSIX path without leading `./`, `/`, or `..` segments. */
+            path: string;
+            /** @description True when `path` names a directory; false for an exact file match. */
+            directory: boolean;
+            /** @description True to include this path; false to carve it out of an enclosing included directory. */
+            included: boolean;
+        };
+        ScanBudgetRecommendationRequest: {
+            repositoryId: string;
+            /** @description A preset ref from /scan-presets. Defaults to the first active preset. */
+            presetRef?: string;
+            /** @description Size a Max scan in Cyber mode using the dedicated Cyber model tier. Requires a verified organization and a Max preset. */
+            cyberMode?: boolean;
+            /** @description Branch to size for (defaults to the repository's default branch). */
+            branch?: string | null;
+            /** @description Optional pinned commit SHA (7-40 hex chars). */
+            commitHash?: string | null;
+            /** @description Base commit SHA, branch, or tag for a diff scan preset. Refused by non-diff presets. */
+            baseCommit?: string | null;
+            backlogRecheck?: {
+                includeInProgress?: boolean;
+                findingIds?: string[];
+                resumeScanId?: string;
+            };
+            /** @description Area keys from /audit-areas to scope this scan to. Cannot be combined with `auditScope` or `auditScopePaths`. */
+            auditAreaKeys?: string[];
+            /** @description Written scope description. Cannot be combined with `auditAreaKeys` or `auditScopePaths`. */
+            auditScope?: string | null;
+            /** @description Explicit repository files and folders to scope this scan to. Must include at least one path (`included: true`). Cannot be combined with `auditAreaKeys` or `auditScope`. */
+            auditScopePaths?: components["schemas"]["ScopePathRule"][];
+        };
+        ScanBudgetRecommendation: {
+            presetRef: string;
+            presetName: string;
+            /** @description Minimum credit budget required to launch this scan. */
+            minCredits: number;
+            /** @description Recommended (`high` effort) credit budget for this repository and scope. */
+            recommendedCredits: number;
+            /** @description Higher (`extra-high` effort) credit budget, or null when not applicable. */
+            thoroughCredits: number | null;
+            /** @description Deep (`deep` effort) credit budget, or null when not applicable. */
+            deepCredits: number | null;
+            /** @description Whether a larger credit budget buys deeper analysis on this scan type. */
+            deepens: boolean;
+            /** @description True when this preset is a diff scan that requires `baseCommit` at launch. */
+            diff: boolean;
+            /** @description True when a diff scan must build the repository overview first, raising its minimum and recommended budgets. */
+            buildsOverview: boolean;
+        };
         LaunchScanRequest: {
             repositoryId: string;
             /** @description Max budget for the scan, in credits (up to 100,000 credits, or 1,000,000 credits in Cyber mode). Reserved at launch. Omit it to launch at the budget zkao recommends for this scan type and scope on this repository. A Flash or Max scan of the code is sized from the lines of code in scope (exact mapped lines when available, or estimated lines from the repository tree or language stats): up to 10,000 lines gets the minimum, and the budget grows with the square root of the line count up to twice the minimum. When line count is unavailable, it falls back to the audit area count, or twice the minimum for an unmapped repository or written `auditScope`. A diff scan is sized from its change instead: the minimum for up to 500 changed lines, then in proportion, up to three times the minimum. Other scan types use the last such scan's budget, or half again when that scan ran short of it, and a first scan starts at twice the minimum. Except for a diff, the recommendation never exceeds twice the minimum. A budget below the minimum is refused with `400` `budget_below_minimum`, whose `minimumCredits` names it. */
             creditBudget?: number;
             /** @description A preset ref from /scan-presets. Defaults to the first active preset. */
             presetRef?: string;
-            /** @description Run a Max scan in Cyber mode using the dedicated Cyber model tier. Requires a verified organization and a Max preset. Raises the per-scan budget ceiling to 1,000,000 credits. On a full Max scan, scope must be a single audit area (or a single-area mapped repository) rather than a multi-area repository or written scope. */
+            /** @description Run a Max scan in Cyber mode using the dedicated Cyber model tier. Requires a verified organization and a Max preset. Raises the per-scan budget ceiling to 1,000,000 credits. On a full Max scan, scope must be a single audit area, picked files and folders (`auditScopePaths`), or a single-area mapped repository, rather than a multi-area repository or written scope. */
             cyberMode?: boolean;
             /** @description Branch to scan (resolved to its head commit server-side). Ignored if commitHash is set. */
             branch?: string | null;
@@ -1861,10 +1944,12 @@ export interface components {
             };
             /** @description Where this launch came from, shown on the scan page. Optional, and display only: nothing in the pipeline reads it. */
             trigger?: components["schemas"]["ScanTrigger"] | null;
-            /** @description Area keys from /audit-areas to scope this scan to. Omit or send an empty array to scan the whole repository. A key the repository's current map no longer names fails the launch rather than being dropped, so a scan budgeted for one subsystem never silently runs against everything. */
+            /** @description Area keys from /audit-areas to scope this scan to. Omit or send an empty array to scan the whole repository. A key the repository's current map no longer names fails the launch rather than being dropped, so a scan budgeted for one subsystem never silently runs against everything. Cannot be combined with `auditScope` or `auditScopePaths`. */
             auditAreaKeys?: string[];
-            /** @description The code to audit, described in your own words, instead of `auditAreaKeys`. Send one or the other, not both. */
+            /** @description The code to audit, described in your own words, instead of `auditAreaKeys` or `auditScopePaths`. Send at most one scope field. */
             auditScope?: string | null;
+            /** @description Explicit repository files and folders to scope this scan to, instead of `auditAreaKeys` or `auditScope`. Must include at least one path (`included: true`). Send at most one scope field. */
+            auditScopePaths?: components["schemas"]["ScopePathRule"][];
             /** @description Guidance for this scan only, replacing the repository's configured guidance layer (it is still layered over any committed zkao.md). Omit the field to inherit the repository's guidance; send null to scan with no guidance layer. */
             guidance?: string | null;
         };
@@ -3482,6 +3567,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["RepositoryInitializing"];
             422: components["responses"]["DiffUnavailable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    recommendScanBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanBudgetRecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description Recommended credit budgets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanBudgetRecommendation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
         };
     };

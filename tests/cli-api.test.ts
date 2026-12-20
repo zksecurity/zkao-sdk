@@ -116,3 +116,61 @@ test("zkao api rejects invalid methods, invalid JSON, and surfaces API errors", 
   expect(notFound.code).not.toBe(0);
   expect(notFound.stderr).toContain("404");
 });
+
+test("zkao scans budget posts sizing options and path rules to budget-recommendation", async () => {
+  const res = await cli([
+    "scans",
+    "budget",
+    "--repo",
+    "repo_1",
+    "--preset",
+    "builtin:Max",
+    "--cyber",
+    "--include-dir",
+    "services/enclave",
+    "--exclude-dir",
+    "services/enclave/tests",
+  ]);
+  expect(res.code).toBe(0);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toEqual({
+    method: "POST",
+    path: "/api/v1/projects/proj_123/scans/budget-recommendation",
+    auth: "Bearer test-token",
+    body: {
+      repositoryId: "repo_1",
+      presetRef: "builtin:Max",
+      cyberMode: true,
+      auditScopePaths: [
+        { path: "services/enclave", directory: true, included: true },
+        { path: "services/enclave/tests", directory: true, included: false },
+      ],
+    },
+  });
+});
+
+test("zkao scans launch supports --cyber, path flags, and omitting --budget", async () => {
+  const res = await cli([
+    "scans",
+    "launch",
+    "--repo",
+    "repo_1",
+    "--preset",
+    "builtin:Max",
+    "--cyber",
+    "--include-file",
+    "src/lib.rs",
+  ]);
+  expect(res.code).toBe(0);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.path).toBe("/api/v1/projects/proj_123/scans");
+  expect(requests[0]?.body).toEqual({
+    repositoryId: "repo_1",
+    presetRef: "builtin:Max",
+    cyberMode: true,
+    branch: null,
+    commitHash: null,
+    commitMessage: null,
+    auditScopePaths: [{ path: "src/lib.rs", directory: false, included: true }],
+  });
+});
