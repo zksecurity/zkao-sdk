@@ -201,6 +201,14 @@ new API version, regenerate, and bump the package versions.
 
 ## Publishing
 
+This repository keeps `staging` separate from `main` intentionally. Several
+unversioned consumers read `main` directly: the Claude Code and Codex plugin
+marketplaces install `skills/` from `main`, `install.sh` is served from `main`,
+and `docs.zkao.io` builds from `main`. Keeping `main` aligned with production
+`zkao.io` prevents production users from hitting unreleased endpoints or CLI
+flags. All development and API sync work lands on `staging` first and
+fast-forwards to `main` only when production ships the matching API.
+
 The documentation site lives in `docs/`. Run `bun run --cwd docs build` and
 `bun run --cwd docs test` after installing its dependencies. The build generates
 Markdown for every guide and API page. Cloudflare Pages runs `docs/public/_worker.js`
