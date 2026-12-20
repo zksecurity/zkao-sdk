@@ -25,6 +25,17 @@
         "typescript": "^5.7.0",
       },
     },
+    "packages/manifest": {
+      "name": "@zksecurity/zkao-manifest",
+      "version": "0.43.0",
+      "dependencies": {
+        "zod": "^4.1.12",
+      },
+      "devDependencies": {
+        "tsup": "^8.3.0",
+        "typescript": "^5.7.0",
+      },
+    },
     "packages/sdk": {
       "name": "@zksecurity/zkao-sdk",
       "version": "0.43.0",
@@ -169,6 +180,8 @@
 
     "@zksecurity/zkao-cli": ["@zksecurity/zkao-cli@workspace:packages/cli"],
 
+    "@zksecurity/zkao-manifest": ["@zksecurity/zkao-manifest@workspace:packages/manifest"],
+
     "@zksecurity/zkao-sdk": ["@zksecurity/zkao-sdk@workspace:packages/sdk"],
 
     "acorn": ["acorn@8.19.2", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA=="],
@@ -308,6 +321,8 @@
     "yaml-ast-parser": ["yaml-ast-parser@0.0.43", "", {}, "sha512-2PTINUwsRqSd+s8XxKaJWQlUuEMHJQyEuh2edBbW8KNJz0SJPwUSD2zRWqezFEdN7IzAgeuYHFUCF7o8zRdZ0A=="],
 
     "yargs-parser": ["yargs-parser@21.1.1", "", {}, "sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw=="],
+
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "sucrase/commander": ["commander@4.1.1", "", {}, "sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA=="],
   }

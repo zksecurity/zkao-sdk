@@ -1,0 +1,45 @@
+{
+  "name": "@zksecurity/zkao-manifest",
+  "version": "0.43.0",
+  "description": "Canonical Zod schemas for zkao repository manifests (supply-chain map.json, audit scope, and zkao.toml)",
+  "license": "MIT",
+  "author": "zkSecurity",
+  "homepage": "https://github.com/zksecurity/zkao-sdk#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zksecurity/zkao-sdk.git",
+    "directory": "packages/manifest"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.7.0"
+  }
+}
