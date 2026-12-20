@@ -2335,11 +2335,33 @@ export interface components {
                 pushedAt: string | null;
             };
             widgets: components["schemas"]["PublicRepoWidgets"];
+            /** @description Resolved auto-reporting policy and detected reporting channels for confirmed findings from crowdfunded scans. */
+            crowdfundAutoReport: {
+                /** @enum {string} */
+                status: "enabled" | "enabled_no_channel" | "disabled_below_threshold" | "disabled_fork" | "disabled_archived" | "disabled_by_maintainer";
+                enabled: boolean;
+                minStars: number;
+                /** @enum {string} */
+                reason: "stars_threshold" | "zkao_toml_opt_in" | "zkao_toml_opt_out" | "maintainer_opt_out" | "below_star_threshold" | "fork" | "archived";
+                primaryChannel: components["schemas"]["PublicRepoAutoReportChannel"] | null;
+                channels: components["schemas"]["PublicRepoAutoReportChannel"][];
+            };
             /**
              * Format: date-time
              * @description When zkao last read the repository from its host.
              */
             fetchedAt: string;
+        };
+        PublicRepoAutoReportChannel: {
+            /** @enum {string} */
+            kind: "zkao_intake" | "zkao_maintainer" | "github_pvr" | "email" | "manual_url" | "manual_handle";
+            target: string;
+            /** @enum {string} */
+            source: "zkao_org" | "zkao_toml" | "github_pvr" | "security_md" | "owner_security_md" | "community_md" | "contributing_md" | "readme_md" | "codeowners";
+            sourceLabel: string;
+            automatable: boolean;
+            selected: boolean;
+            note: string | null;
         };
         PublicPackage: {
             /**
