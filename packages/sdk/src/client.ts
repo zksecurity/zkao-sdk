@@ -40,6 +40,13 @@ export type FindingNote = Schemas["FindingNote"];
 export type ScanPreset = Schemas["ScanPreset"];
 export type LaunchScanRequest = Schemas["LaunchScanRequest"];
 export type LaunchScanResult = Schemas["LaunchScanResult"];
+export type DependencyCheck = Schemas["DependencyCheck"];
+export type DependencyCheckRequest = Schemas["DependencyCheckRequest"];
+export interface WaitForDependencyCheckOptions {
+  /** Give up after this long. Default: 10 minutes. */
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
 export type CancelScanResult = Schemas["CancelScanResult"];
 export type ScanTriage = Schemas["ScanTriage"];
 export type TriageRun = Schemas["TriageRun"];
@@ -1124,6 +1131,59 @@ export class ZkaoClient {
       }
       await sleep(delayMs, opts.signal);
     }
+  }
+
+  /** Compare what `head` depends on with the commit where it left `base`. */
+  async requestDependencyCheck(
+    body: DependencyCheckRequest
+  ): Promise<DependencyCheck> {
+    const res = await this.http.POST("/projects/{projectId}/dependency-checks", {
+      params: { path: this.path },
+      body,
+    });
+    return unwrap(res).check;
+  }
+
+  async getDependencyCheck(checkId: string): Promise<DependencyCheck> {
+    const res = await this.http.GET(
+      "/projects/{projectId}/dependency-checks/{checkId}",
+      { params: { path: { ...this.path, checkId } } }
+    );
+    return unwrap(res).check;
+  }
+
+  /**
+   * Request a dependency check and wait for its answer. A result whose
+   * `outcome` is `unknown` means zkao could not tell, not that nothing changed.
+   */
+  async checkDependencies(
+    body: DependencyCheckRequest,
+    opts: WaitForDependencyCheckOptions = {}
+  ): Promise<DependencyCheck> {
+    const timeoutMs = opts.timeoutMs ?? 10 * 60 * 1000;
+    const deadline = Date.now() + timeoutMs;
+    let check = await this.requestDependencyCheck(body);
+    for (let attempt = 0; check.status === "PENDING" && check.id; attempt++) {
+      const delayMs = Math.min(15_000, Math.round(2000 * 1.3 ** attempt));
+      if (Date.now() + delayMs > deadline) {
+        throw new Error(
+          `Timed out waiting for dependency check ${check.id} after ${timeoutMs}ms`
+        );
+      }
+      await sleep(delayMs, opts.signal);
+      throwIfAborted(opts.signal);
+      const res = await this.http.GET(
+        "/projects/{projectId}/dependency-checks/{checkId}",
+        {
+          params: { path: { ...this.path, checkId: check.id } },
+          signal: opts.signal,
+        }
+      );
+      if (res.response.status !== 429) {
+        check = unwrap(res).check;
+      }
+    }
+    return check;
   }
 
   async recommendScanBudget(

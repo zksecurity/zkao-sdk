@@ -1645,6 +1645,37 @@ scans
 
 // --- findings -------------------------------------------------------------
 
+program
+  .command("dependencies")
+  .description("Compare what a change makes a repository depend on")
+  .command("check")
+  .description("Check a change against its base and wait for the answer")
+  .requiredOption("--repo <id>", "repository id")
+  .requiredOption("--base <sha>", "full commit SHA the change will land on")
+  .requiredOption("--head <sha>", "full commit SHA of the change")
+  .option("--branch <name>", "branch the change will land on (default: the repository's default branch)")
+  .option("--timeout <seconds>", "give up after this long", toInt)
+  .action(
+    (opts: {
+      repo: string;
+      base: string;
+      head: string;
+      branch?: string;
+      timeout?: number;
+    }) =>
+      run((c) =>
+        c.checkDependencies(
+          {
+            repositoryId: opts.repo,
+            base: opts.base,
+            head: opts.head,
+            ...(opts.branch ? { branch: opts.branch } : {}),
+          },
+          opts.timeout ? { timeoutMs: opts.timeout * 1000 } : {}
+        )
+      )
+  );
+
 const findings = program.command("findings").description("Read and triage findings");
 findings
   .command("list")

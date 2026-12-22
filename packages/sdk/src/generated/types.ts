@@ -444,6 +444,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/dependency-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare a change's dependencies with its base
+         * @description Requires scope: `read`. Costs no credits. Compares what the repository depends on at `head` with the commit where `head` left `base`. The answer is usually ready within a minute: poll getDependencyCheck until `status` is COMPLETED. Asking again for the same commits returns the same check. An `outcome` of `unknown` means zkao could not tell, never that nothing changed. zkao turns this on per repository. Otherwise it returns `403`.
+         */
+        post: operations["requestDependencyCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/dependency-checks/{checkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a dependency check
+         * @description Requires scope: `read`. While the check is PENDING the response carries an advisory `Retry-After` header.
+         */
+        get: operations["getDependencyCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/reports": {
         parameters: {
             query?: never;
@@ -1283,6 +1323,72 @@ export interface webhooks {
 }
 export interface components {
     schemas: {
+        DependencyCheckRequest: {
+            repositoryId: string;
+            /** @description Full commit SHA of the branch the change will land on. */
+            base: string;
+            /** @description Full commit SHA of the change. */
+            head: string;
+            /** @description The branch the change will land on. Defaults to the repository's default branch. */
+            branch?: string;
+        };
+        DependencyCheckResponse: {
+            check: components["schemas"]["DependencyCheck"];
+        };
+        DependencyCheck: {
+            /** @description Null when zkao is not ready to check this repository. Nothing is left to poll. */
+            id: string | null;
+            repositoryId: string;
+            /** @description The commit compared against: where head left base. */
+            baseCommit: string;
+            headCommit: string;
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETED";
+            /** @description Where to browse the change's dependencies on zkao. */
+            url: string;
+            /** @description Null while PENDING. */
+            result: components["schemas"]["DependencyCheckResult"] | null;
+        };
+        DependencyCheckResult: {
+            /** @enum {string} */
+            outcome: "changed" | "unchanged" | "unknown";
+            /**
+             * @description Why the outcome is `unknown`. Null otherwise.
+             * @enum {string|null}
+             */
+            reason: "not_ready" | "watcher_failed" | "unreadable_files" | "access_denied" | "unavailable" | null;
+            /** @description Dependencies the repository's own packages now declare that they did not before. */
+            newDirect: number;
+            /** @description Packages new to the repository that nothing in it declares. */
+            newTransitive: number;
+            /** @description Newly copied-in code. */
+            newVendored: number;
+            /** @description Packages whose version changed. */
+            updated: number;
+            /** @description Changed files that also bring in dependencies but that this check does not read. */
+            unwatchedFiles: string[];
+            /** @description The new direct dependencies, largest addition first. At most 100. */
+            dependencies: components["schemas"]["NewDependency"][];
+            /** @description A Markdown summary, ready to post on the pull request. */
+            comment: string;
+        };
+        NewDependency: {
+            ecosystem: string;
+            name: string;
+            version: string;
+            /** @enum {string} */
+            role: "production" | "development";
+            /** @description The repository's packages that declare it. */
+            usedBy: string[];
+            /** @description Packages it depends on, directly or not. */
+            pullsIn: number;
+            /** @description How many of those the repository did not already have. */
+            newToRepository: number;
+            /** @description False when some of what it pulls in is not known. */
+            complete: boolean;
+            /** @description Where to browse it on zkao. */
+            url: string;
+        };
         /** @description The organization a project belongs to. Credits are held and billed at this level and shared by every project in it. */
         Organization: {
             id: string;
@@ -3749,6 +3855,66 @@ export interface operations {
                     "application/json": {
                         run: components["schemas"]["TriageRun"];
                     };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    requestDependencyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The check, already complete when its answer is known. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DependencyCheckResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getDependencyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Advisory seconds to wait before polling again. Present only while PENDING. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DependencyCheckResponse"];
                 };
             };
             401: components["responses"]["Unauthorized"];
