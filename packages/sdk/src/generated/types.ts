@@ -455,7 +455,7 @@ export interface paths {
         put?: never;
         /**
          * Compare a change's dependencies with its base
-         * @description Requires scope: `read`. Costs no credits. Compares what the repository depends on at `head` with the commit where `head` left `base`. The answer is usually ready within a minute: poll getDependencyCheck until `status` is COMPLETED. Asking again for the same commits returns the same check. An `outcome` of `unknown` means zkao could not tell, never that nothing changed. zkao turns this on per repository. Otherwise it returns `403`.
+         * @description Requires scope: `read`. Costs no credits. Compares what the repository depends on at `head` with the commit where `head` left `base`. The answer is usually ready within a minute: poll getDependencyCheck until `status` is COMPLETED. Asking again for the same commits returns the same check. An `outcome` of `unknown` means zkao could not tell, never that nothing changed. A check needs a dependency map of the branch. Until zkao has one the check completes at once as `not_ready`.
          */
         post: operations["requestDependencyCheck"];
         delete?: never;
