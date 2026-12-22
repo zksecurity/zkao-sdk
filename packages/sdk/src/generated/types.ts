@@ -1365,8 +1365,10 @@ export interface components {
             newVendored: number;
             /** @description Packages whose version changed. */
             updated: number;
-            /** @description Changed files that also bring in dependencies but that this check does not read. */
-            unwatchedFiles: string[];
+            /** @description Direct dependencies that were for development and are now for production. */
+            promoted: number;
+            /** @description Changed files known to bring in dependencies that this check does not read, at most 100. Null when zkao could not tell, so treat null as doubt. A file that is new to the repository is not listed. */
+            unwatchedFiles: string[] | null;
             /** @description The new direct dependencies, largest addition first. At most 100. */
             dependencies: components["schemas"]["NewDependency"][];
             /** @description A Markdown summary, ready to post on the pull request. */

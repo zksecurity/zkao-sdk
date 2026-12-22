@@ -2700,7 +2700,7 @@ components:
             - type: "null"
     DependencyCheckResult:
       type: object
-      required: [outcome, reason, newDirect, newTransitive, newVendored, updated, unwatchedFiles, dependencies, comment]
+      required: [outcome, reason, newDirect, newTransitive, newVendored, updated, promoted, unwatchedFiles, dependencies, comment]
       properties:
         outcome: { type: string, enum: [changed, unchanged, unknown] }
         reason:
@@ -2711,9 +2711,13 @@ components:
         newTransitive: { type: integer, description: "Packages new to the repository that nothing in it declares." }
         newVendored: { type: integer, description: "Newly copied-in code." }
         updated: { type: integer, description: "Packages whose version changed." }
+        promoted: { type: integer, description: "Direct dependencies that were for development and are now for production." }
         unwatchedFiles:
-          description: Changed files that also bring in dependencies but that this check does not read.
-          type: array
+          description: >-
+            Changed files known to bring in dependencies that this check does
+            not read, at most 100. Null when zkao could not tell, so treat null
+            as doubt. A file that is new to the repository is not listed.
+          type: [array, "null"]
           items: { type: string }
         dependencies:
           description: The new direct dependencies, largest addition first. At most 100.
