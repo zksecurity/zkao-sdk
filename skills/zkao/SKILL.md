@@ -66,16 +66,21 @@ token.
      that command to the skill you are working from (`zkao`, `zkao-harden`,
      `zkao-triage`, or `contribute-to-learn`), which tells zkao which skill started the login. It prints
      a URL and a code and returns immediately.
-  2. Give the user the URL, the code, and the expiry time the command printed,
-     and ask them to open it, pick the project, and approve. Name the project
-     by its name and organization when you know them.
-  3. After they confirm, run `zkao login --resume`. Repeat it on your own cadence
-     until it prints `Authorized` (each call returns at once; `Still waiting
-     for approval` means keep waiting). The token is then saved for that
-     project in `~/.zkao/config.json`. Tokens for other projects stay saved. The user can approve several
-     projects in one login, and each gets its own saved token. If it reports
-     the login expired, the old URL and code are dead: start again from step 1
-     and send the new ones.
+  2. If your environment supports background shell tasks, immediately start
+     `zkao login --resume --timeout 600` in the background before replying. Give
+     the user the URL, the code, and the expiry time, and ask them to open it,
+     pick the project, and approve (naming the project and organization when you
+     know them). When they approve, the background command saves the token,
+     prints `Authorized`, and exits `0` to wake you automatically without
+     requiring them to reply.
+  3. If your environment does not support background shell tasks (or the
+     background poll times out with `Still waiting for approval`), ask them to
+     confirm once approved and run `zkao login --resume`. Repeat until it prints
+     `Authorized`. The token is then saved for that project in
+     `~/.zkao/config.json`. Tokens for other projects stay saved. The user can
+     approve several projects in one login, and each gets its own saved token.
+     If it reports the login expired, the old URL and code are dead: start again
+     from step 1 and send the new ones.
 - **Whole organization:** `zkao login --no-wait --no-browser --org [slugOrId]`
   asks for one organization token (`zkao_org_…`) instead. An owner or admin of
   the organization approves it. It reaches every project of that organization,

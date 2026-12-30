@@ -39,8 +39,8 @@ For staging (`staging.zkao.io`), pass `--next` or use `npx @zksecurity/zkao-cli@
    - To authenticate explicitly or specify a username/key: `zkao contribute auth [--github-login <login>] [--key <path>]`.
 2. **One-click GitHub browser login (fallback)**: If the user has no unlocked SSH key (for example HTTPS-only git or a passphrase-locked key not in `ssh-agent`), run the split device flow:
    - `ZKAO_VIA=contribute-to-learn zkao login --contributor --no-wait --no-browser`
-   - Give the user the printed URL, code, and expiry time. They sign in with GitHub in one click (no waitlist approval needed).
-   - Once they confirm, run `zkao login --contributor --resume` until it prints `Authorized`.
+   - If your environment supports background shell tasks, immediately start `zkao login --contributor --resume --timeout 600` in the background, give the user the printed URL, code, and expiry time, and wait for the background command to wake you automatically once they sign in with GitHub (no waitlist approval or manual reply needed).
+   - Otherwise (or if the background poll times out with `Still waiting for approval`), ask them to confirm and run `zkao login --contributor --resume` until it prints `Authorized`.
 3. **Posting as a listed zkao organization**: Pass `--as-org` (using a project or organization token with `packages:score`) or use MCP tools.
 
 ### Registration nudge
