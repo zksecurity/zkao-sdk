@@ -1513,6 +1513,12 @@ export interface components {
              */
             readiness: "ready" | "analyzing";
         };
+        ScanRepository: {
+            repositoryId: string;
+            branch: string | null;
+            /** @description The commit the scan read this repository at. */
+            commitHash: string | null;
+        };
         Scan: {
             id: string;
             /**
@@ -1526,7 +1532,10 @@ export interface components {
              * @enum {string|null}
              */
             failureCode?: "NO_MEMBER_REPO_ACCESS" | "GITHUB_APP_PERMISSIONS_PENDING" | null;
+            /** @description The scan's first repository. A scan of several lists them all in `repositories`. */
             repositoryId: string;
+            /** @description Every repository the scan audited, the first one being `repositoryId`. */
+            readonly repositories?: components["schemas"]["ScanRepository"][];
             commitHash?: string | null;
             /** @description A diff scan's base, as the merge base SHA its change is measured from. Null for other scans. */
             baseCommit?: string | null;
@@ -1671,6 +1680,11 @@ export interface components {
             /** @description The branch the scan ran on. Null when the scan recorded none, such as a scan of a pinned commit. */
             branch: string | null;
         };
+        FindingRepository: {
+            owner: string;
+            name: string;
+            url: string;
+        };
         Finding: {
             id: string;
             displayId: number;
@@ -1688,6 +1702,8 @@ export interface components {
             resolutionStatus: components["schemas"]["ResolutionStatus"];
             notesCount: number;
             source: components["schemas"]["FindingSource"];
+            /** @description The repository `location` is in. A scan may audit several. */
+            repo: components["schemas"]["FindingRepository"];
             /** @description Why triage dismissed the finding as a false positive. Null when triage did not dismiss it or gave no reason. */
             dismissalReason: string | null;
             /** @description The triage verdict a member replaced, kept from the first override. Null when nobody overrode triage. */
@@ -1810,11 +1826,6 @@ export interface components {
             recommendedFix?: string | null;
             scanId: string;
             commitHash?: string | null;
-            repo?: {
-                owner?: string;
-                name?: string;
-                url?: string;
-            } | null;
             /** Format: date-time */
             createdAt: string;
             notes: components["schemas"]["FindingNote"][];
@@ -2138,10 +2149,10 @@ export interface components {
             deleted: boolean;
         };
         /**
-         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`.
+         * @description The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`. `continuous-fuzzing` is opt-in and stays off on new branches until explicitly enabled.
          * @enum {string}
          */
-        ContinuousFeatureId: "bug-hunting" | "change-guards" | "formal-verification" | "dependency-analysis" | "weak-key-analysis";
+        ContinuousFeatureId: "bug-hunting" | "change-guards" | "formal-verification" | "continuous-fuzzing" | "dependency-analysis" | "weak-key-analysis";
         ContinuousTesting: {
             repositoryId: string;
             /** @description False when Continuous Security is not offered. */

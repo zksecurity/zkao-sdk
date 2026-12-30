@@ -2895,6 +2895,14 @@ components:
             launching a scan meanwhile fails with `repository_initializing`.
             Poll this endpoint rather than retrying the launch blind.
 
+    ScanRepository:
+      type: object
+      required: [repositoryId, branch, commitHash]
+      properties:
+        repositoryId: { type: string }
+        branch: { type: [string, "null"] }
+        commitHash: { type: [string, "null"], description: The commit the scan read this repository at. }
+
     Scan:
       type: object
       required: [id, status, repositoryId, createdAt]
@@ -2913,7 +2921,14 @@ components:
             An actionable setup failure for a failed scan. Null for other
             statuses and internal failures. Restore a project member's GitHub
             access or approve the App permissions before launching again.
-        repositoryId: { type: string }
+        repositoryId:
+          type: string
+          description: The scan's first repository. A scan of several lists them all in `repositories`.
+        repositories:
+          type: array
+          readOnly: true
+          description: Every repository the scan audited, the first one being `repositoryId`.
+          items: { $ref: "#/components/schemas/ScanRepository" }
         commitHash: { type: [string, "null"] }
         baseCommit:
           type: [string, "null"]
@@ -3150,9 +3165,17 @@ components:
           type: [string, "null"]
           description: The branch the scan ran on. Null when the scan recorded none, such as a scan of a pinned commit.
 
+    FindingRepository:
+      type: object
+      required: [owner, name, url]
+      properties:
+        owner: { type: string }
+        name: { type: string }
+        url: { type: string }
+
     Finding:
       type: object
-      required: [id, displayId, title, location, severity, category, triageStatus, resolutionStatus, notesCount, source, dismissalReason, triageOverriddenFrom, triageOverriddenAt, triageOverriddenByName]
+      required: [id, displayId, title, location, severity, category, triageStatus, resolutionStatus, notesCount, source, repo, dismissalReason, triageOverriddenFrom, triageOverriddenAt, triageOverriddenByName]
       properties:
         id: { type: string }
         displayId: { type: integer }
@@ -3170,6 +3193,9 @@ components:
         resolutionStatus: { $ref: "#/components/schemas/ResolutionStatus" }
         notesCount: { type: integer }
         source: { $ref: "#/components/schemas/FindingSource" }
+        repo:
+          $ref: "#/components/schemas/FindingRepository"
+          description: The repository `location` is in. A scan may audit several.
         dismissalReason:
           type: [string, "null"]
           description: Why triage dismissed the finding as a false positive. Null when triage did not dismiss it or gave no reason.
@@ -3308,12 +3334,6 @@ components:
             recommendedFix: { type: [string, "null"] }
             scanId: { type: string }
             commitHash: { type: [string, "null"] }
-            repo:
-              type: [object, "null"]
-              properties:
-                owner: { type: string }
-                name: { type: string }
-                url: { type: string }
             createdAt: { type: string, format: date-time }
             notes:
               type: array
@@ -3938,8 +3958,8 @@ components:
 
     ContinuousFeatureId:
       type: string
-      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`.
-      enum: [bug-hunting, change-guards, formal-verification, dependency-analysis, weak-key-analysis]
+      description: The dependency-analysis switch lets the planner investigate dependency leads on this branch. Mapping, monitoring, and lead collection continue when it is off. Change guards maintains the security rules and targeted tests that High-effort diff and pull request scans check changes against; the retired `security-invariants` is still accepted on input and read as `change-guards`. `continuous-fuzzing` is opt-in and stays off on new branches until explicitly enabled.
+      enum: [bug-hunting, change-guards, formal-verification, continuous-fuzzing, dependency-analysis, weak-key-analysis]
 
     ContinuousTesting:
       type: object
